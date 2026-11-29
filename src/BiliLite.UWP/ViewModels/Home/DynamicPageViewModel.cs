@@ -60,8 +60,6 @@ namespace BiliLite.ViewModels.Home
 
         public ObservableCollection<DynamicItemModel> Items { get; set; }
 
-        private bool FirstGrpc => SettingService.GetValue<bool>(SettingConstants.Other.FIRST_GRPC_REQUEST_DYNAMIC, true);
-
         #endregion
 
         #region Private Methods
@@ -122,12 +120,12 @@ namespace BiliLite.ViewModels.Home
 
         private async Task<List<DynamicItemModel>> GetDynItems(string idx)
         {
-            var api = m_dynamicApi.DyanmicNew(UserDynamicType.Video);
-            if (idx != "")
+            // 旧版 dynamic_history 接口已 404，web 兜底只剩第一页可用
+            if (!string.IsNullOrEmpty(idx))
             {
-                api = m_dynamicApi.HistoryDynamic(idx, UserDynamicType.Video);
+                throw new CustomizedErrorException("动态翻页失败：旧版翻页接口已下线，且 gRPC 请求不可用");
             }
-
+            var api = m_dynamicApi.DyanmicNew(UserDynamicType.Video);
             var results = await api.Request();
 
             // 处理http结果，可能抛出CustomizedErrorException异常
@@ -159,26 +157,12 @@ namespace BiliLite.ViewModels.Home
 
                 try
                 {
-                    if (FirstGrpc)
-                    {
-                        items = await GetDynItemsWithGrpc();
-                    }
-                    else
-                    {
-                        items = await GetDynItems(idx);
-                    }
+                    items = await GetDynItemsWithGrpc();
                 }
                 catch (Exception ex)
                 {
                     _logger.Error(ex.Message, ex);
-                    if (FirstGrpc)
-                    {
-                        items = await GetDynItems(idx);
-                    }
-                    else
-                    {
-                        items = await GetDynItemsWithGrpc();
-                    }
+                    items = await GetDynItems(idx);
                 }
 
                 HandleDynamicItems(items);

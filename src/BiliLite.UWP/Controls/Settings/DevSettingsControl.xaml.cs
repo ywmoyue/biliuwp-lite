@@ -68,15 +68,6 @@ namespace BiliLite.Controls.Settings
                 };
             };
 
-            // 优先使用Grpc请求动态
-            swFirstGrpcRequestDynamic.IsOn =
-                SettingService.GetValue<bool>(SettingConstants.Other.FIRST_GRPC_REQUEST_DYNAMIC, true);
-            swFirstGrpcRequestDynamic.Toggled += ((e, args) =>
-            {
-                SettingService.SetValue(SettingConstants.Other.FIRST_GRPC_REQUEST_DYNAMIC,
-                    swFirstGrpcRequestDynamic.IsOn);
-            });
-
             RequestBuildTextBox.Text = SettingService.GetValue(SettingConstants.Other.REQUEST_BUILD,
                 SettingConstants.Other.DEFAULT_REQUEST_BUILD);
 
