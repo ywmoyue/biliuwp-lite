@@ -27,7 +27,6 @@ namespace BiliLite.gRPC.Api
                 {"grpc-accept-encoding","identity"},
                 {"grpc-timeout","17985446u"},
                 {"env","prod"},
-                {"Transfer-Encoding","chunked"},
                 {"TE","trailers"},
             };
         }
