@@ -130,16 +130,6 @@
 
         </controls:SettingsCard>
 
-        <controls:SettingsCard Description="建议开启，旧版接口已被风控" Header="优先使用 Grpc 请求动态">
-            <controls:SettingsCard.HeaderIcon>
-                <font:FontAwesome Icon="Solid_Star" />
-            </controls:SettingsCard.HeaderIcon>
-            <ToggleSwitch
-                x:Name="swFirstGrpcRequestDynamic"
-                Margin="0,-5,-88,-5"
-                Style="{StaticResource DefaultToggleSwitchStyle}" />
-        </controls:SettingsCard>
-
         <controls:SettingsCard Description="全屏播放隐藏信息栏时保留1px边缘，规避WinUI3渲染bug导致画面消失（白屏），重新进入全屏后生效" Header="全屏播放保留1px边缘">
             <controls:SettingsCard.HeaderIcon>
                 <font:FontAwesome Icon="Solid_Expand" />

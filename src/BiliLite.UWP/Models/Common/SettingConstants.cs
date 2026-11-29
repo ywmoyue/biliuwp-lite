@@ -1815,11 +1815,6 @@ namespace BiliLite.Models.Common
             public const string IGNORE_VERSION = "ignoreVersion";
 
             /// <summary>
-            /// 优先使用 Grpc 请求动态
-            /// </summary>
-            public const string FIRST_GRPC_REQUEST_DYNAMIC = "FirstGrpcRequestDynamic";
-
-            /// <summary>
             /// 全屏播放时保留1px边缘，规避WinUI3渲染bug导致播放画面消失（白屏）
             /// </summary>
             public const string FULLSCREEN_KEEP_1PX_EDGE = "FullscreenKeep1pxEdge";

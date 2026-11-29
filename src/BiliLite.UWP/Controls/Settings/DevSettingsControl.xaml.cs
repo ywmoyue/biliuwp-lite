@@ -68,15 +68,6 @@ namespace BiliLite.Controls.Settings
                 };
             };
 
-            // 优先使用Grpc请求动态
-            swFirstGrpcRequestDynamic.IsOn =
-                SettingService.GetValue<bool>(SettingConstants.Other.FIRST_GRPC_REQUEST_DYNAMIC, true);
-            swFirstGrpcRequestDynamic.Toggled += ((e, args) =>
-            {
-                SettingService.SetValue(SettingConstants.Other.FIRST_GRPC_REQUEST_DYNAMIC,
-                    swFirstGrpcRequestDynamic.IsOn);
-            });
-
             // 全屏播放保留1px边缘(规避WinUI3渲染bug)
             swFullscreenKeep1pxEdge.IsOn =
                 SettingService.GetValue<bool>(SettingConstants.Other.FULLSCREEN_KEEP_1PX_EDGE, true);
