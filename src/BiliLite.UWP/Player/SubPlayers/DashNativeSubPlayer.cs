@@ -161,19 +161,22 @@ namespace BiliLite.Player.SubPlayers
                 var videoBasicProperties = await videoFile.GetBasicPropertiesAsync();
                 _logger.Info(
                     $"DashNative.Load local single source: videoPath={videoFile.Path}, videoType={videoFile.FileType}, videoSize={videoBasicProperties.Size}, audioUrl={SanitizeUrl(m_realPlayInfo.DashInfo.Audio?.Url)}");
-                m_mediaPlayer.Source = MediaSource.CreateFromStorageFile(videoFile);
+                m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                    MediaSource.CreateFromStorageFile(videoFile), m_realPlayInfo);
             }
             else
             {
                 var adaptiveMediaSource = await CreateAdaptiveMediaSource(m_realPlayInfo.DashInfo, m_realPlayInfo.UserAgent, m_realPlayInfo.Referer);
                 if (adaptiveMediaSource != null)
                 {
-                    m_mediaPlayer.Source = MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource);
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource), m_realPlayInfo);
                 }
                 else
                 {
                     _logger.Warn($"DashNative 自建 MPD 失败，回退直连视频流: url={SanitizeUrl(m_url)}");
-                    m_mediaPlayer.Source = MediaSource.CreateFromUri(new Uri(m_url));
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromUri(new Uri(m_url)), m_realPlayInfo);
                 }
             }
 
@@ -814,7 +817,8 @@ namespace BiliLite.Player.SubPlayers
 
             if (isVideoLocal)
             {
-                m_mediaPlayer.Source = MediaSource.CreateFromStorageFile(videoFile);
+                m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                    MediaSource.CreateFromStorageFile(videoFile), m_realPlayInfo);
                 _logger.Info($"DashNative.Load dual video source: local file path={videoFile.Path}, type={videoFile.FileType}");
             }
             else
@@ -824,7 +828,8 @@ namespace BiliLite.Player.SubPlayers
                 var adaptiveMediaSource = await CreateAdaptiveMediaSource(videoOnlyDashInfo, m_realPlayInfo.UserAgent, m_realPlayInfo.Referer);
                 if (adaptiveMediaSource != null)
                 {
-                    m_mediaPlayer.Source = MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource);
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource), m_realPlayInfo);
                     _logger.Info(
                         $"DashNative.Load dual video source: adaptive source created, videoUrl={SanitizeUrl(videoUrl)}, hasUserAgent={!string.IsNullOrWhiteSpace(m_realPlayInfo?.UserAgent)}, hasReferer={!string.IsNullOrWhiteSpace(m_realPlayInfo?.Referer)}");
                 }
@@ -832,11 +837,13 @@ namespace BiliLite.Player.SubPlayers
                 {
                     _logger.Warn(
                         $"DashNative.Load dual video source: adaptive source failed, fallback CreateFromUri, videoUrl={SanitizeUrl(videoUrl)}");
-                    m_mediaPlayer.Source = MediaSource.CreateFromUri(new Uri(videoUrl));
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromUri(new Uri(videoUrl)), m_realPlayInfo);
                 }
             }
 
-            m_audioPlayer.Source = MediaSource.CreateFromStorageFile(audioFile);
+            m_audioPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                MediaSource.CreateFromStorageFile(audioFile), m_realPlayInfo);
 
             Volume = m_volume;
             IsMuted = m_isMuted;

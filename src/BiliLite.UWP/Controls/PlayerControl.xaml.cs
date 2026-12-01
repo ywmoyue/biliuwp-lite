@@ -433,10 +433,7 @@ namespace BiliLite.Controls
             _systemMediaTransportControls.IsPauseEnabled = true;
             if (CurrentPlayItem != null)
             {
-                SystemMediaTransportControlsDisplayUpdater updater = _systemMediaTransportControls.DisplayUpdater;
-                updater.Type = MediaPlaybackType.Video;
-                updater.VideoProperties.Title = CurrentPlayItem.title;
-                updater.Update();
+                await UpdateSystemMediaTransportControlsDisplay();
             }
 
             _systemMediaTransportControls.ButtonPressed += _systemMediaTransportControls_ButtonPressed;
@@ -464,6 +461,27 @@ namespace BiliLite.Controls
                     break;
                 default:
                     break;
+            }
+        }
+
+        /// <summary>
+        /// 更新系统媒体控制（音量浮层）显示的信息，包括封面
+        /// </summary>
+        private async Task UpdateSystemMediaTransportControlsDisplay()
+        {
+            if (_systemMediaTransportControls == null || CurrentPlayItem == null) return;
+
+            try
+            {
+                var updater = _systemMediaTransportControls.DisplayUpdater;
+                updater.Type = MediaPlaybackType.Video;
+                updater.VideoProperties.Title = CurrentPlayItem.title;
+                updater.Thumbnail = await VideoPlayer.CreateSystemMediaThumbnailAsync(CurrentPlayItem.cover);
+                updater.Update();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("更新系统媒体信息失败", ex);
             }
         }
 
@@ -1158,10 +1176,7 @@ namespace BiliLite.Controls
             TopTitle.Text = CurrentPlayItem.title;
             if (_systemMediaTransportControls != null)
             {
-                SystemMediaTransportControlsDisplayUpdater updater = _systemMediaTransportControls.DisplayUpdater;
-                updater.Type = MediaPlaybackType.Video;
-                updater.VideoProperties.Title = CurrentPlayItem.title;
-                updater.Update();
+                await UpdateSystemMediaTransportControlsDisplay();
             }
 
             //设置下一集按钮的显示

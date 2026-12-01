@@ -171,7 +171,8 @@ namespace BiliLite.Player.SubPlayers
                 m_videoPlayer.TimelineController = m_timelineController;
                 m_audioPlayer.TimelineController = m_timelineController;
 
-                m_audioPlayer.Source = m_audioMediaSource.CreateMediaPlaybackItem();
+                m_audioPlayer.Source = await VideoPlayer.ApplySystemMediaDisplayPropertiesAsync(
+                    m_audioMediaSource.CreateMediaPlaybackItem(), m_realPlayInfo);
 
                 m_audioPlayer.PlaybackSession.BufferingStarted += PlaybackSessionOnBufferingStarted;
                 m_audioPlayer.PlaybackSession.BufferingProgressChanged += PlaybackSessionOnBufferingProgressChanged;
@@ -185,7 +186,8 @@ namespace BiliLite.Player.SubPlayers
                 m_videoPlayer.PlaybackSession.BufferingEnded += PlaybackSessionOnBufferingEnded;
             }
 
-            m_videoPlayer.Source = m_videoMediaSource.CreateMediaPlaybackItem();
+            m_videoPlayer.Source = await VideoPlayer.ApplySystemMediaDisplayPropertiesAsync(
+                m_videoMediaSource.CreateMediaPlaybackItem(), m_realPlayInfo);
 
             Volume = m_volume;
             IsMuted = m_isMuted;

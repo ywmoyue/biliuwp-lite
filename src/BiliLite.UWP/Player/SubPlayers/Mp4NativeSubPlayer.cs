@@ -123,11 +123,13 @@ namespace BiliLite.Player.SubPlayers
                 var file = await StorageFile.GetFileFromPathAsync(m_url);
                 var basicProperties = await file.GetBasicPropertiesAsync();
                 _logger.Info($"Mp4Native.Load local source: path={file.Path}, type={file.FileType}, size={basicProperties.Size}");
-                m_mediaPlayer.Source = MediaSource.CreateFromStorageFile(file);
+                m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                    MediaSource.CreateFromStorageFile(file), m_realPlayInfo);
             }
             else
             {
-                m_mediaPlayer.Source = MediaSource.CreateFromUri(new Uri(m_url));
+                m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                    MediaSource.CreateFromUri(new Uri(m_url)), m_realPlayInfo);
             }
 
             _logger.Info($"Mp4Native.Load source assigned: isLocal={m_realPlayInfo?.IsLocal}, sourceNull={m_mediaPlayer.Source == null}");

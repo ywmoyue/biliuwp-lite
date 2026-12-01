@@ -132,7 +132,8 @@ namespace BiliLite.Player.SubPlayers
                         composition.Clips.Add(clip);
                     }
 
-                    m_mediaPlayer.Source = MediaSource.CreateFromMediaStreamSource(composition.GenerateMediaStreamSource());
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromMediaStreamSource(composition.GenerateMediaStreamSource()), m_realPlayInfo);
                     await SetRate(m_rate);
                     return;
                 }
@@ -154,7 +155,8 @@ namespace BiliLite.Player.SubPlayers
             }
 
             var mediaSource = await playList.SaveAndGetFileUriAsync();
-            m_mediaPlayer.Source = MediaSource.CreateFromUri(mediaSource);
+            m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                MediaSource.CreateFromUri(mediaSource), m_realPlayInfo);
             await SetRate(m_rate);
         }
 

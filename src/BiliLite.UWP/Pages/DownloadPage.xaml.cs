@@ -171,6 +171,7 @@ namespace BiliLite.Pages
                     season_id = data.IsSeason ? data.ID.ToInt32() : 0,
                     order = item.Index,
                     title = item.Title,
+                    cover = data.CoverPath,
                     season_type = 0,
                     LocalPlayInfo = new Models.Common.Video.LocalPlayInfo()
                     {

@@ -45,6 +45,10 @@ namespace BiliLite.Models.Common.Video
         /// </summary>
         public string title { get; set; }
         /// <summary>
+        /// 封面，用于系统媒体控制（音量浮层）显示，可为网络地址/协议相对地址/本地文件路径
+        /// </summary>
+        public string cover { get; set; }
+        /// <summary>
         /// 是否VIP
         /// </summary>
         public bool is_vip { get; set; }

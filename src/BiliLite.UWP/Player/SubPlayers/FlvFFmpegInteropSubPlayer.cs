@@ -162,7 +162,8 @@ namespace BiliLite.Player.SubPlayers
                     m_playerElement.SetMediaPlayer(m_mediaPlayer);
                 }
             });
-            m_mediaPlayer.Source = m_mediaSource.CreateMediaPlaybackItem();
+            m_mediaPlayer.Source = await VideoPlayer.ApplySystemMediaDisplayPropertiesAsync(
+                m_mediaSource.CreateMediaPlaybackItem(), m_realPlayInfo);
             m_mediaPlayer.MediaOpened += MediaPlayerOnMediaOpened;
             m_mediaPlayer.MediaEnded += MediaPlayerOnMediaEnded;
             m_mediaPlayer.MediaFailed += MediaPlayerOnMediaFailed;

@@ -44,6 +44,8 @@ namespace BiliLite.Player
                 preferredPlayerType,
                 fallbackPlayerTypes,
                 singleIsFlv: singleIsFlv);
+            realPlayInfo.Title = playInfo?.title;
+            realPlayInfo.Cover = playInfo?.cover;
 
             switch (playUrlInfo.PlayUrlType)
             {
@@ -89,6 +91,8 @@ namespace BiliLite.Player
                 preferredPlayerType,
                 fallbackPlayerTypes,
                 singleIsFlv: false);
+            realPlayInfo.Title = playInfo?.title;
+            realPlayInfo.Cover = playInfo?.cover;
 
             realPlayInfo.DashInfo = dashInfo;
             realPlayInfo.TotalDuration = ResolveTotalDuration(null, playInfo, dashInfo?.Duration);

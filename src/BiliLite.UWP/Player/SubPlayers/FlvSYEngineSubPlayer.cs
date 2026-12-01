@@ -146,7 +146,8 @@ namespace BiliLite.Player.SubPlayers
                     m_playerElement.SetMediaPlayer(m_mediaPlayer);
                 }
             });
-            m_mediaPlayer.Source = MediaSource.CreateFromUri(mediaSource);
+            m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                MediaSource.CreateFromUri(mediaSource), m_realPlayInfo);
             await SetRate(m_rate);
         }
 
