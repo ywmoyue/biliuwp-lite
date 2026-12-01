@@ -325,6 +325,7 @@ namespace BiliLite.Pages
                     order = i,
                     play_mode = VideoPlayType.Video,
                     title = item.Part.StartsWith(titlePage) ? item.Part : titlePage + " " + item.Part,
+                    cover = m_viewModel.VideoInfo.Pic,
                     TitlePage = titlePage,
                     TitlePart = item.Part.TrimStart(' '),
                     area = m_viewModel.VideoInfo.Title.ParseArea(m_viewModel.VideoInfo.Owner.Mid),
