@@ -21,6 +21,12 @@ namespace BiliLite.Models.Common.Home
 
         public string Uri { get; set; }
 
+        /// <summary>
+        /// 卡片参数（与推荐流同为 App 卡片格式）。av 卡片的 args 里有 up_id / up_name，
+        /// 右键「拉黑作者」需要用到。
+        /// </summary>
+        public RecommendItemArgsModel Args { get; set; }
+
         [JsonProperty("cover_right_text_1")]
         public string CoverRightText1 { get; set; }
 

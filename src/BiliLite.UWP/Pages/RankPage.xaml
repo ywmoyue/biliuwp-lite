@@ -81,6 +81,7 @@
                                                 Click="AddToWatchLater_Click"
                                                 Icon="Add"
                                                 Text="添加到稍后再看" />
+                                            <MenuFlyoutItem Click="BlockUser_Click" Text="拉黑作者" />
                                         </MenuFlyout>
                                     </Grid.ContextFlyout>
                                     <Grid.ColumnDefinitions>

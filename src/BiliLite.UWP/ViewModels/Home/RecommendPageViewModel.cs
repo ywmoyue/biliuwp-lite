@@ -230,6 +230,18 @@ namespace BiliLite.ViewModels.Home
                             UpId = item.Args.UpId,
                             Type = "blockUser"
                         });
+
+                        // 稍后再看: App 端服务端不一定下发, 网页版源一定不下发(空表), 这里统一补一条,
+                        // 点击走 RecommendPage.xaml.cs 里已有的 watch_later 分支。
+                        if (item.CardGoto == "av" && item.ThreePointV2.All(x => x.Type != "watch_later"))
+                        {
+                            item.ThreePointV2.Insert(0, new RecommendThreePointV2ItemModel()
+                            {
+                                Idx = item.Idx,
+                                Title = "稍后再看",
+                                Type = "watch_later"
+                            });
+                        }
                     }
 
                     // ★ 网页版接口不下发 three_point_v2(抓包实测 12/12 条都没有), 所以官方首页那两个操作

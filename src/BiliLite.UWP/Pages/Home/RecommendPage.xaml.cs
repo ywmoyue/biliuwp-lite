@@ -110,7 +110,8 @@ namespace BiliLite.Pages.Home
                     {
                         var item = (sender as ListView).DataContext as RecommendItemModel;
                         var watchLaterViewModel = App.ServiceProvider.GetRequiredService<WatchLaterViewModel>();
-                        watchLaterViewModel.AddToWatchlater(item.Param);
+                        // 稍后再看接口只认 aid: 网页版源的 Param 在接口没给 id 时会退化成 bvid, 优先用 args.aid
+                        watchLaterViewModel.AddToWatchlater(item.Args?.Aid > 0 ? item.Args.Aid.ToString() : item.Param);
                         return;
                     }
                 case "dislike":

@@ -105,6 +105,12 @@ namespace BiliLite.Pages.Home
             watchLaterViewModel.AddToWatchlater(data.Param);
         }
 
+        private async void BlockUser_Click(object sender, RoutedEventArgs e)
+        {
+            var data = (sender as MenuFlyoutItem).DataContext as HotDataItemModel;
+            await m_viewModel.BlockUser(data);
+        }
+
         public async Task Refresh()
         {
             m_viewModel.Refresh();

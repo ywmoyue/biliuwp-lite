@@ -90,6 +90,12 @@ namespace BiliLite.Pages
             watchLaterViewModel.AddToWatchlater(data.Aid);
         }
 
+        private async void BlockUser_Click(object sender, RoutedEventArgs e)
+        {
+            var data = (sender as MenuFlyoutItem).DataContext as RankItemModel;
+            await m_viewModel.BlockUser(data);
+        }
+
         public void UpdatePivotLayout()
         {
             pivot.UseLayoutRounding = !pivot.UseLayoutRounding;

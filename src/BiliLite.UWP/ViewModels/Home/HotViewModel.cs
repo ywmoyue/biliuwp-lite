@@ -1,10 +1,12 @@
 ﻿using BiliLite.Extensions;
 using BiliLite.Extensions.Notifications;
+using BiliLite.Models;
 using BiliLite.Models.Attributes;
 using BiliLite.Models.Common;
 using BiliLite.Models.Common.Home;
 using BiliLite.Models.Exceptions;
 using BiliLite.Models.Requests.Api.Home;
+using BiliLite.Models.Requests.Api.User;
 using BiliLite.Modules;
 using BiliLite.Pages;
 using BiliLite.Services;
@@ -26,6 +28,7 @@ namespace BiliLite.ViewModels.Home
         #region Fields
 
         private readonly HotAPI m_hotApi;
+        private readonly FollowAPI m_followApi;
         private readonly IMainPage m_mainPage;
         private static readonly ILogger _logger = GlobalLogger.FromCurrentType();
 
@@ -37,6 +40,7 @@ namespace BiliLite.ViewModels.Home
         {
             m_mainPage = mainPage;
             m_hotApi = new HotAPI();
+            m_followApi = new FollowAPI();
             RefreshCommand = new RelayCommand(Refresh);
             LoadMoreCommand = new RelayCommand(LoadMore);
         }
@@ -158,6 +162,59 @@ namespace BiliLite.ViewModels.Home
             }
             var last = HotItems.LastOrDefault();
             await GetPopular(last.Idx, last.Param);
+        }
+
+        /// <summary>
+        /// 拉黑该视频的 UP 主，成功后把列表里同一 UP 的卡片一并移除（与推荐页/搜索页行为一致）。
+        /// </summary>
+        public async Task BlockUser(HotDataItemModel item)
+        {
+            if (item == null) return;
+
+            var upId = item.Args?.UpId;
+            var upName = item.Args?.UpName ?? "";
+            if (string.IsNullOrEmpty(upId))
+            {
+                NotificationShowExtensions.ShowMessageToast("未获取到UP主信息，无法拉黑");
+                return;
+            }
+
+            try
+            {
+                if (!SettingService.Account.Logined && !await NotificationShowExtensions.ShowLoginDialog())
+                {
+                    NotificationShowExtensions.ShowMessageToast("请先登录");
+                    return;
+                }
+                var results = await m_followApi.BlockUser(upId).Request();
+                if (!results.status)
+                {
+                    throw new CustomizedErrorException(results.message);
+                }
+                var data = await results.GetJson<ApiDataModel<object>>();
+                if (!data.success)
+                {
+                    throw new CustomizedErrorException(data.message);
+                }
+                NotificationShowExtensions.ShowMessageToast($"已拉黑 {upName}");
+                var blockItems = HotItems?.Where(x => x.Args?.UpId == upId).ToList();
+                if (blockItems == null) return;
+                foreach (var blockItem in blockItems)
+                {
+                    HotItems.Remove(blockItem);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (ex is CustomizedErrorException)
+                {
+                    _logger.Error(ex.Message, ex);
+                    NotificationShowExtensions.ShowMessageToast(ex.Message);
+                    return;
+                }
+                var handel = HandelError<HotViewModel>(ex);
+                NotificationShowExtensions.ShowMessageToast(handel.message);
+            }
         }
 
         #endregion
