@@ -41,6 +41,7 @@ jobs:
     runs-on: windows-2022
 
     env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SigningCertificate: BiliLite.UWP_TemporaryKey.pfx
       SigningCertificatePasswd: ${{ secrets.SIGNING_CERTIFICATE_PASSWD }}
       Solution_Path: .\BiliLite.sln
@@ -69,6 +70,7 @@ jobs:
 
       - name: EchoInput
         run: |
+          echo 版本号 ${{ github.event.inputs.version }}
           echo 启用x64编译 ${{ github.event.inputs.enableX64 }}
           echo 启用x86编译 ${{ github.event.inputs.enableX86 }}
           echo 启用Arm64编译 ${{ github.event.inputs.enableArm64 }}
@@ -81,11 +83,80 @@ jobs:
           Expand-Archive -path $env:nuget_package -DestinationPath ./
           cp -r ./packages ./src/
 
-      - uses: release-drafter/release-drafter@v5
-        name: Create release draft
-        id: release-drafter
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Resolve release
+        id: resolve-release
+        run: |
+          $ErrorActionPreference = "Stop"
+          $repo = "${{ github.repository }}"
+          $version = "${{ github.event.inputs.version }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "版本号不能为空" }
+
+          function Get-NormalizedVersion([string]$value) {
+              if ([string]::IsNullOrWhiteSpace($value)) { return "" }
+              $result = $value.Trim()
+              if ($result -match '^[vV]') { $result = $result.Substring(1) }
+              return $result.Trim()
+          }
+
+          # 查找所有版本号相同的 release（包括草稿）
+          $found = @()
+          $page = 1
+          while ($true) {
+              $raw = (gh api "repos/$repo/releases?per_page=100&page=$page") -join "`n"
+              if ($LASTEXITCODE -ne 0) { throw "获取 release 列表失败（exit code $LASTEXITCODE）" }
+              if ([string]::IsNullOrWhiteSpace($raw)) { break }
+              $batch = @($raw | ConvertFrom-Json)
+              if ($batch.Count -eq 0) { break }
+              foreach ($item in $batch) {
+                  if ((Get-NormalizedVersion $item.tag_name) -eq $version -or (Get-NormalizedVersion $item.name) -eq $version) {
+                      $found += $item
+                  }
+              }
+              if ($batch.Count -lt 100) { break }
+              $page++
+          }
+
+          if ($found.Count -gt 0) {
+              $release = $found[0]
+              Write-Host "已存在版本号 $version 的 release：id=$($release.id)，tag=$($release.tag_name)，草稿=$($release.draft)，跳过创建草稿"
+              $releaseId = $release.id
+              $releaseTag = $release.tag_name
+              $uploadUrl = $release.upload_url
+          } else {
+              $releaseTag = "v$version"
+              $target = "${{ github.ref_name }}"
+              $notes = ""
+              try {
+                  $notes = (gh api --method POST "repos/$repo/releases/generate-notes" -f "tag_name=$releaseTag" -f "target_commitish=$target" --jq ".body") -join "`n"
+                  if ($LASTEXITCODE -ne 0) { throw "生成 release notes 失败（exit code $LASTEXITCODE）" }
+              } catch {
+                  Write-Warning "生成 release notes 失败，草稿正文留空：$_"
+                  $notes = ""
+              }
+
+              $payload = @{
+                  tag_name         = $releaseTag
+                  name             = $version
+                  body             = $notes
+                  draft            = $true
+                  prerelease       = $false
+                  target_commitish = $target
+              } | ConvertTo-Json -Depth 5
+
+              $payloadFile = Join-Path $env:RUNNER_TEMP "release-draft-$version.json"
+              [System.IO.File]::WriteAllText($payloadFile, $payload, [System.Text.UTF8Encoding]::new($false))
+              $raw = (gh api --method POST "repos/$repo/releases" --input $payloadFile) -join "`n"
+              if ($LASTEXITCODE -ne 0) { throw "创建 release 草稿失败（exit code $LASTEXITCODE）" }
+
+              $release = $raw | ConvertFrom-Json
+              Write-Host "已创建版本号 $version 的 release 草稿：id=$($release.id)，tag=$($release.tag_name)"
+              $releaseId = $release.id
+              $uploadUrl = $release.upload_url
+          }
+
+          "RELEASE_ID=$releaseId" >> $env:GITHUB_ENV
+          "RELEASE_TAG=$releaseTag" >> $env:GITHUB_ENV
+          "RELEASE_UPLOAD_URL=$uploadUrl" >> $env:GITHUB_ENV
 
       - name: Setup MSBuild.exe
         uses: microsoft/setup-msbuild@v1.0.3
@@ -107,31 +178,69 @@ jobs:
         run: |
           curl -fL -o C:\Package\安装教程.pdf "https://github.com/ywmoyue/TempFileResource/releases/download/biliuwp-docs/install-tutorial.pdf"
 
+      # ---------------- x64 ----------------
+
       - name: Check if x64 asset exists
         id: check-x64-asset
-        run: |
-          $assetName = "${{env.AppName}}_${{github.event.inputs.version}}_x64.zip"
-          $releaseAssets = gh api repos/${{ github.repository }}/releases/${{ steps.release-drafter.outputs.id }}  | jq --arg name "$assetName" '.assets[] | select(.name == $name)'
-          if ($releaseAssets) {
-            echo "x64 asset already exists, skipping build"
-            echo "SKIP_BUILD=true" >> $env:GITHUB_ENV
-          } else {
-            echo "x64 asset not found, proceeding with build"
-            echo "SKIP_BUILD=false" >> $env:GITHUB_ENV
-          }
         if: github.event.inputs.enableX64 == 'true'
+        run: |
+          $assetName = "${{ env.AppName }}_${{ github.event.inputs.version }}_x64.zip"
+          $skip = "false"
+          try {
+              $raw = (gh api "repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?per_page=100") -join "`n"
+              if ($LASTEXITCODE -ne 0) { throw "获取 release 附件失败（exit code $LASTEXITCODE）" }
+              $assets = @()
+              if (-not [string]::IsNullOrWhiteSpace($raw)) { $assets = @($raw | ConvertFrom-Json) }
+              if (@($assets | Where-Object { $_.name -eq $assetName }).Count -gt 0) {
+                  Write-Host "release 中已存在 $assetName，跳过 x64 编译"
+                  $skip = "true"
+              } else {
+                  Write-Host "release 中不存在 $assetName，需要编译 x64"
+              }
+          } catch {
+              Write-Warning "检查 $assetName 失败，按需要编译处理：$_"
+              $skip = "false"
+          }
+          "SKIP_BUILD_X64=$skip" >> $env:GITHUB_ENV
 
       - name: Build x64
         run: |
-          msbuild $env:UWP_Project_Directory /p:Platform=x64 /p:Configuration=Release /p:PackageCertificateKeyFile=$env:SigningCertificate /p:PackageCertificatePassword=$env:SigningCertificatePasswd  /restore
+          $msbuildArgs = @(
+              $env:UWP_Project_Directory,
+              "/p:Platform=x64",
+              "/p:Configuration=Release",
+              "/p:PackageCertificateKeyFile=$env:SigningCertificate",
+              "/p:PackageCertificatePassword=$env:SigningCertificatePasswd",
+              "/restore"
+          )
+          $maxAttempts = 2
+          $succeeded = $false
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+              Write-Host "==> 编译 x64（第 $attempt/$maxAttempts 次尝试）"
+              msbuild @msbuildArgs
+              if ($LASTEXITCODE -eq 0) { $succeeded = $true; break }
+              Write-Warning "编译 x64 第 $attempt 次尝试失败，exit code = $LASTEXITCODE"
+          }
+
+          if ($succeeded) {
+              "BUILD_OK_X64=true" >> $env:GITHUB_ENV
+          } else {
+              "BUILD_OK_X64=false" >> $env:GITHUB_ENV
+              $failedArchs = @($env:ARCH_FAILED_ARCHS -split "," | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+              $failedArchs += "x64"
+              "ARCH_FAILED_ARCHS=$($failedArchs -join ",")" >> $env:GITHUB_ENV
+              Write-Warning "编译 x64 重试后仍然失败，跳过 x64 的打包与上传，继续后续架构"
+              $global:LASTEXITCODE = 0
+          }
         env:
           BuildMode: SideloadOnly
           Configuration: Release
-        if: github.event.inputs.enableX64 == 'true' && env.SKIP_BUILD == 'false'
+        continue-on-error: true
+        if: github.event.inputs.enableX64 == 'true' && env.SKIP_BUILD_X64 != 'true'
 
       - name: copy x64 document
         run: cp C:\Package\安装教程.pdf ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_x64_Test\安装教程.pdf
-        if: github.event.inputs.enableX64 == 'true' && env.SKIP_BUILD == 'false'
+        if: github.event.inputs.enableX64 == 'true' && env.BUILD_OK_X64 == 'true'
 
       - name: Remove x64 useless files
         run: |
@@ -139,54 +248,93 @@ jobs:
           rm -r -fo *.appxsym
           cd Dependencies
           rm -r -fo arm,arm64,x86
-        if: github.event.inputs.enableX64 == 'true' && env.SKIP_BUILD == 'false'
+        if: github.event.inputs.enableX64 == 'true' && env.BUILD_OK_X64 == 'true'
 
       - name: Create x64 archive
         run: Compress-Archive -Path ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_x64_Test -DestinationPath C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_x64.zip
-        if: github.event.inputs.enableX64 == 'true' && env.SKIP_BUILD == 'false'
+        if: github.event.inputs.enableX64 == 'true' && env.BUILD_OK_X64 == 'true'
 
       - name: Update x64 release asset
         id: upload-release-asset-x64
         uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        if: github.event.inputs.enableX64 == 'true' && env.SKIP_BUILD == 'false'
+        if: github.event.inputs.enableX64 == 'true' && env.BUILD_OK_X64 == 'true'
         with:
-          upload_url: ${{ steps.release-drafter.outputs.upload_url }}
+          upload_url: ${{ env.RELEASE_UPLOAD_URL }}
           asset_path: C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_x64.zip
           asset_name: ${{env.AppName}}_${{github.event.inputs.version}}_x64.zip
           asset_content_type: application/zip
 
+      # ---------------- x64 native ----------------
+
       - name: Check if x64 native asset exists
         id: check-x64-native-asset
-        run: |
-          $assetName = "${{env.AppName}}_${{github.event.inputs.version}}_x64_native.zip"
-          $releaseAssets = gh api repos/${{ github.repository }}/releases/${{ steps.release-drafter.outputs.id }}  | jq --arg name "$assetName" '.assets[] | select(.name == $name)'
-          if ($releaseAssets) {
-            echo "x64 native asset already exists, skipping build"
-            echo "SKIP_BUILD_NATIVE=true" >> $env:GITHUB_ENV
-          } else {
-            echo "x64 native asset not found, proceeding with build"
-            echo "SKIP_BUILD_NATIVE=false" >> $env:GITHUB_ENV
-          }
         if: github.event.inputs.enableX64Native == 'true'
+        run: |
+          $assetName = "${{ env.AppName }}_${{ github.event.inputs.version }}_x64_native.zip"
+          $skip = "false"
+          try {
+              $raw = (gh api "repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?per_page=100") -join "`n"
+              if ($LASTEXITCODE -ne 0) { throw "获取 release 附件失败（exit code $LASTEXITCODE）" }
+              $assets = @()
+              if (-not [string]::IsNullOrWhiteSpace($raw)) { $assets = @($raw | ConvertFrom-Json) }
+              if (@($assets | Where-Object { $_.name -eq $assetName }).Count -gt 0) {
+                  Write-Host "release 中已存在 $assetName，跳过 x64 native 编译"
+                  $skip = "true"
+              } else {
+                  Write-Host "release 中不存在 $assetName，需要编译 x64 native"
+              }
+          } catch {
+              Write-Warning "检查 $assetName 失败，按需要编译处理：$_"
+              $skip = "false"
+          }
+          "SKIP_BUILD_X64_NATIVE=$skip" >> $env:GITHUB_ENV
 
       - name: Set x64 native
         run: |
           ./scripts/setNative.ps1 -csprojPath $env:UWP_Project_Path
-        if: github.event.inputs.enableX64Native == 'true' && env.SKIP_BUILD_NATIVE == 'false'
+        if: github.event.inputs.enableX64Native == 'true' && env.SKIP_BUILD_X64_NATIVE != 'true'
 
       - name: Build x64 native
         run: |
-          msbuild $env:UWP_Project_Directory /p:Platform=x64 /p:Configuration=Release /p:PackageCertificateKeyFile=$env:SigningCertificate /p:PackageCertificatePassword=$env:SigningCertificatePasswd  /restore /p:Use64BitCompiler=true
+          $msbuildArgs = @(
+              $env:UWP_Project_Directory,
+              "/p:Platform=x64",
+              "/p:Configuration=Release",
+              "/p:PackageCertificateKeyFile=$env:SigningCertificate",
+              "/p:PackageCertificatePassword=$env:SigningCertificatePasswd",
+              "/restore",
+              "/p:Use64BitCompiler=true"
+          )
+          $maxAttempts = 2
+          $succeeded = $false
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+              Write-Host "==> 编译 x64 native（第 $attempt/$maxAttempts 次尝试）"
+              msbuild @msbuildArgs
+              if ($LASTEXITCODE -eq 0) { $succeeded = $true; break }
+              Write-Warning "编译 x64 native 第 $attempt 次尝试失败，exit code = $LASTEXITCODE"
+          }
+
+          if ($succeeded) {
+              "BUILD_OK_X64_NATIVE=true" >> $env:GITHUB_ENV
+          } else {
+              "BUILD_OK_X64_NATIVE=false" >> $env:GITHUB_ENV
+              $failedArchs = @($env:ARCH_FAILED_ARCHS -split "," | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+              $failedArchs += "x64 native"
+              "ARCH_FAILED_ARCHS=$($failedArchs -join ",")" >> $env:GITHUB_ENV
+              Write-Warning "编译 x64 native 重试后仍然失败，跳过 x64 native 的打包与上传，继续后续架构"
+              $global:LASTEXITCODE = 0
+          }
         env:
           BuildMode: SideloadOnly
           Configuration: Release
-        if: github.event.inputs.enableX64Native == 'true' && env.SKIP_BUILD_NATIVE == 'false'
+        continue-on-error: true
+        if: github.event.inputs.enableX64Native == 'true' && env.SKIP_BUILD_X64_NATIVE != 'true'
 
       - name: copy x64 native document
         run: cp C:\Package\安装教程.pdf ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_x64_Test\安装教程.pdf
-        if: github.event.inputs.enableX64Native == 'true' && env.SKIP_BUILD_NATIVE == 'false'
+        if: github.event.inputs.enableX64Native == 'true' && env.BUILD_OK_X64_NATIVE == 'true'
 
       - name: Remove x64 native useless files
         run: |
@@ -194,48 +342,87 @@ jobs:
           rm -r -fo *.appxsym
           cd Dependencies
           rm -r -fo arm,arm64,x86
-        if: github.event.inputs.enableX64Native == 'true' && env.SKIP_BUILD_NATIVE == 'false'
+        if: github.event.inputs.enableX64Native == 'true' && env.BUILD_OK_X64_NATIVE == 'true'
 
       - name: Create x64 native archive
         run: Compress-Archive -Path ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_x64_Test -DestinationPath C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_x64_native.zip
-        if: github.event.inputs.enableX64Native == 'true' && env.SKIP_BUILD_NATIVE == 'false'
+        if: github.event.inputs.enableX64Native == 'true' && env.BUILD_OK_X64_NATIVE == 'true'
 
       - name: Update x64 native release asset
         id: upload-release-asset-x64-native
         uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        if: github.event.inputs.enableX64Native == 'true' && env.SKIP_BUILD_NATIVE == 'false'
+        if: github.event.inputs.enableX64Native == 'true' && env.BUILD_OK_X64_NATIVE == 'true'
         with:
-          upload_url: ${{ steps.release-drafter.outputs.upload_url }}
+          upload_url: ${{ env.RELEASE_UPLOAD_URL }}
           asset_path: C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_x64_native.zip
           asset_name: ${{env.AppName}}_${{github.event.inputs.version}}_x64_native.zip
           asset_content_type: application/zip
 
+      # ---------------- x86 ----------------
+
       - name: Check if x86 asset exists
         id: check-x86-asset
-        run: |
-          $assetName = "${{env.AppName}}_${{github.event.inputs.version}}_x86.zip"
-          $releaseAssets = gh api repos/${{ github.repository }}/releases/${{ steps.release-drafter.outputs.id }}  | jq --arg name "$assetName" '.assets[] | select(.name == $name)'
-          if ($releaseAssets) {
-            echo "x86 asset already exists, skipping build"
-            echo "SKIP_BUILD_X86=true" >> $env:GITHUB_ENV
-          } else {
-            echo "x86 asset not found, proceeding with build"
-            echo "SKIP_BUILD_X86=false" >> $env:GITHUB_ENV
-          }
         if: github.event.inputs.enableX86 == 'true'
+        run: |
+          $assetName = "${{ env.AppName }}_${{ github.event.inputs.version }}_x86.zip"
+          $skip = "false"
+          try {
+              $raw = (gh api "repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?per_page=100") -join "`n"
+              if ($LASTEXITCODE -ne 0) { throw "获取 release 附件失败（exit code $LASTEXITCODE）" }
+              $assets = @()
+              if (-not [string]::IsNullOrWhiteSpace($raw)) { $assets = @($raw | ConvertFrom-Json) }
+              if (@($assets | Where-Object { $_.name -eq $assetName }).Count -gt 0) {
+                  Write-Host "release 中已存在 $assetName，跳过 x86 编译"
+                  $skip = "true"
+              } else {
+                  Write-Host "release 中不存在 $assetName，需要编译 x86"
+              }
+          } catch {
+              Write-Warning "检查 $assetName 失败，按需要编译处理：$_"
+              $skip = "false"
+          }
+          "SKIP_BUILD_X86=$skip" >> $env:GITHUB_ENV
 
       - name: Build x86
-        run: msbuild $env:UWP_Project_Directory /p:Platform=x86 /p:Configuration=Release /p:PackageCertificateKeyFile=$env:SigningCertificate /p:PackageCertificatePassword=$env:SigningCertificatePasswd  /restore
-        if: github.event.inputs.enableX86 == 'true' && env.SKIP_BUILD_X86 == 'false'
+        run: |
+          $msbuildArgs = @(
+              $env:UWP_Project_Directory,
+              "/p:Platform=x86",
+              "/p:Configuration=Release",
+              "/p:PackageCertificateKeyFile=$env:SigningCertificate",
+              "/p:PackageCertificatePassword=$env:SigningCertificatePasswd",
+              "/restore"
+          )
+          $maxAttempts = 2
+          $succeeded = $false
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+              Write-Host "==> 编译 x86（第 $attempt/$maxAttempts 次尝试）"
+              msbuild @msbuildArgs
+              if ($LASTEXITCODE -eq 0) { $succeeded = $true; break }
+              Write-Warning "编译 x86 第 $attempt 次尝试失败，exit code = $LASTEXITCODE"
+          }
+
+          if ($succeeded) {
+              "BUILD_OK_X86=true" >> $env:GITHUB_ENV
+          } else {
+              "BUILD_OK_X86=false" >> $env:GITHUB_ENV
+              $failedArchs = @($env:ARCH_FAILED_ARCHS -split "," | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+              $failedArchs += "x86"
+              "ARCH_FAILED_ARCHS=$($failedArchs -join ",")" >> $env:GITHUB_ENV
+              Write-Warning "编译 x86 重试后仍然失败，跳过 x86 的打包与上传，继续后续架构"
+              $global:LASTEXITCODE = 0
+          }
         env:
           BuildMode: SideloadOnly
           Configuration: Release
+        continue-on-error: true
+        if: github.event.inputs.enableX86 == 'true' && env.SKIP_BUILD_X86 != 'true'
 
       - name: copy x86 document
         run: cp C:\Package\安装教程.pdf ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_x86_Test\安装教程.pdf
-        if: github.event.inputs.enableX86 == 'true' && env.SKIP_BUILD_X86 == 'false'
+        if: github.event.inputs.enableX86 == 'true' && env.BUILD_OK_X86 == 'true'
 
       - name: Remove x86 useless files
         run: |
@@ -243,48 +430,87 @@ jobs:
           rm -r -fo *.appxsym
           cd Dependencies
           rm -r -fo arm,arm64,x64
-        if: github.event.inputs.enableX86 == 'true' && env.SKIP_BUILD_X86 == 'false'
+        if: github.event.inputs.enableX86 == 'true' && env.BUILD_OK_X86 == 'true'
 
       - name: Create x86 archive
         run: Compress-Archive -Path ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_x86_Test -DestinationPath C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_x86.zip
-        if: github.event.inputs.enableX86 == 'true' && env.SKIP_BUILD_X86 == 'false'
+        if: github.event.inputs.enableX86 == 'true' && env.BUILD_OK_X86 == 'true'
 
       - name: Update x86 release asset
         id: upload-release-asset-x86
         uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        if: github.event.inputs.enableX86 == 'true' && env.SKIP_BUILD_X86 == 'false'
+        if: github.event.inputs.enableX86 == 'true' && env.BUILD_OK_X86 == 'true'
         with:
-          upload_url: ${{ steps.release-drafter.outputs.upload_url }}
+          upload_url: ${{ env.RELEASE_UPLOAD_URL }}
           asset_path: C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_x86.zip
           asset_name: ${{env.AppName}}_${{github.event.inputs.version}}_x86.zip
           asset_content_type: application/zip
 
+      # ---------------- ARM64 ----------------
+
       - name: Check if ARM64 asset exists
         id: check-arm64-asset
-        run: |
-          $assetName = "${{env.AppName}}_${{github.event.inputs.version}}_ARM64.zip"
-          $releaseAssets = gh api repos/${{ github.repository }}/releases/${{ steps.release-drafter.outputs.id }}  | jq --arg name "$assetName" '.assets[] | select(.name == $name)'
-          if ($releaseAssets) {
-            echo "ARM64 asset already exists, skipping build"
-            echo "SKIP_BUILD_ARM64=true" >> $env:GITHUB_ENV
-          } else {
-            echo "ARM64 asset not found, proceeding with build"
-            echo "SKIP_BUILD_ARM64=false" >> $env:GITHUB_ENV
-          }
         if: github.event.inputs.enableArm64 == 'true'
+        run: |
+          $assetName = "${{ env.AppName }}_${{ github.event.inputs.version }}_ARM64.zip"
+          $skip = "false"
+          try {
+              $raw = (gh api "repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?per_page=100") -join "`n"
+              if ($LASTEXITCODE -ne 0) { throw "获取 release 附件失败（exit code $LASTEXITCODE）" }
+              $assets = @()
+              if (-not [string]::IsNullOrWhiteSpace($raw)) { $assets = @($raw | ConvertFrom-Json) }
+              if (@($assets | Where-Object { $_.name -eq $assetName }).Count -gt 0) {
+                  Write-Host "release 中已存在 $assetName，跳过 ARM64 编译"
+                  $skip = "true"
+              } else {
+                  Write-Host "release 中不存在 $assetName，需要编译 ARM64"
+              }
+          } catch {
+              Write-Warning "检查 $assetName 失败，按需要编译处理：$_"
+              $skip = "false"
+          }
+          "SKIP_BUILD_ARM64=$skip" >> $env:GITHUB_ENV
 
       - name: Build ARM64
-        run: msbuild $env:UWP_Project_Directory /p:Platform=ARM64 /p:Configuration=Release /p:PackageCertificateKeyFile=$env:SigningCertificate /p:PackageCertificatePassword=$env:SigningCertificatePasswd  /restore
-        if: github.event.inputs.enableArm64 == 'true' && env.SKIP_BUILD_ARM64 == 'false'
+        run: |
+          $msbuildArgs = @(
+              $env:UWP_Project_Directory,
+              "/p:Platform=ARM64",
+              "/p:Configuration=Release",
+              "/p:PackageCertificateKeyFile=$env:SigningCertificate",
+              "/p:PackageCertificatePassword=$env:SigningCertificatePasswd",
+              "/restore"
+          )
+          $maxAttempts = 2
+          $succeeded = $false
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+              Write-Host "==> 编译 ARM64（第 $attempt/$maxAttempts 次尝试）"
+              msbuild @msbuildArgs
+              if ($LASTEXITCODE -eq 0) { $succeeded = $true; break }
+              Write-Warning "编译 ARM64 第 $attempt 次尝试失败，exit code = $LASTEXITCODE"
+          }
+
+          if ($succeeded) {
+              "BUILD_OK_ARM64=true" >> $env:GITHUB_ENV
+          } else {
+              "BUILD_OK_ARM64=false" >> $env:GITHUB_ENV
+              $failedArchs = @($env:ARCH_FAILED_ARCHS -split "," | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+              $failedArchs += "ARM64"
+              "ARCH_FAILED_ARCHS=$($failedArchs -join ",")" >> $env:GITHUB_ENV
+              Write-Warning "编译 ARM64 重试后仍然失败，跳过 ARM64 的打包与上传，继续后续架构"
+              $global:LASTEXITCODE = 0
+          }
         env:
           BuildMode: SideloadOnly
           Configuration: Release
+        continue-on-error: true
+        if: github.event.inputs.enableArm64 == 'true' && env.SKIP_BUILD_ARM64 != 'true'
 
       - name: copy arm64 document
         run: cp C:\Package\安装教程.pdf ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_ARM64_Test\安装教程.pdf
-        if: github.event.inputs.enableArm64 == 'true' && env.SKIP_BUILD_ARM64 == 'false'
+        if: github.event.inputs.enableArm64 == 'true' && env.BUILD_OK_ARM64 == 'true'
 
       - name: Remove arm64 useless files
         run: |
@@ -292,47 +518,87 @@ jobs:
           rm -r -fo *.appxsym
           cd Dependencies
           rm -r -fo arm,x64,x86
-        if: github.event.inputs.enableArm64 == 'true' && env.SKIP_BUILD_ARM64 == 'false'
+        if: github.event.inputs.enableArm64 == 'true' && env.BUILD_OK_ARM64 == 'true'
 
       - name: Create ARM64 archive
         run: Compress-Archive -Path ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_ARM64_Test -DestinationPath C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_ARM64.zip
-        if: github.event.inputs.enableArm64 == 'true' && env.SKIP_BUILD_ARM64 == 'false'
+        if: github.event.inputs.enableArm64 == 'true' && env.BUILD_OK_ARM64 == 'true'
+
       - name: Update ARM64 release asset
         id: upload-release-asset-ARM64
         uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        if: github.event.inputs.enableArm64 == 'true' && env.SKIP_BUILD_ARM64 == 'false'
+        if: github.event.inputs.enableArm64 == 'true' && env.BUILD_OK_ARM64 == 'true'
         with:
-          upload_url: ${{ steps.release-drafter.outputs.upload_url }}
+          upload_url: ${{ env.RELEASE_UPLOAD_URL }}
           asset_path: C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_ARM64.zip
           asset_name: ${{env.AppName}}_${{github.event.inputs.version}}_ARM64.zip
           asset_content_type: application/zip
 
+      # ---------------- ARM32 ----------------
+
       - name: Check if ARM32 asset exists
         id: check-arm32-asset
-        run: |
-          $assetName = "${{env.AppName}}_${{github.event.inputs.version}}_ARM.zip"
-          $releaseAssets = gh api repos/${{ github.repository }}/releases/${{ steps.release-drafter.outputs.id }}  | jq --arg name "$assetName" '.assets[] | select(.name == $name)'
-          if ($releaseAssets) {
-            echo "ARM32 asset already exists, skipping build"
-            echo "SKIP_BUILD_ARM32=true" >> $env:GITHUB_ENV
-          } else {
-            echo "ARM32 asset not found, proceeding with build"
-            echo "SKIP_BUILD_ARM32=false" >> $env:GITHUB_ENV
-          }
         if: github.event.inputs.enableArm32 == 'true'
+        run: |
+          $assetName = "${{ env.AppName }}_${{ github.event.inputs.version }}_ARM.zip"
+          $skip = "false"
+          try {
+              $raw = (gh api "repos/${{ github.repository }}/releases/$env:RELEASE_ID/assets?per_page=100") -join "`n"
+              if ($LASTEXITCODE -ne 0) { throw "获取 release 附件失败（exit code $LASTEXITCODE）" }
+              $assets = @()
+              if (-not [string]::IsNullOrWhiteSpace($raw)) { $assets = @($raw | ConvertFrom-Json) }
+              if (@($assets | Where-Object { $_.name -eq $assetName }).Count -gt 0) {
+                  Write-Host "release 中已存在 $assetName，跳过 ARM32 编译"
+                  $skip = "true"
+              } else {
+                  Write-Host "release 中不存在 $assetName，需要编译 ARM32"
+              }
+          } catch {
+              Write-Warning "检查 $assetName 失败，按需要编译处理：$_"
+              $skip = "false"
+          }
+          "SKIP_BUILD_ARM32=$skip" >> $env:GITHUB_ENV
 
       - name: Build ARM32
-        run: msbuild $env:UWP_Project_Directory /p:Platform=ARM /p:Configuration=Release /p:PackageCertificateKeyFile=$env:SigningCertificate /p:PackageCertificatePassword=$env:SigningCertificatePasswd  /restore
-        if: github.event.inputs.enableArm32 == 'true' && env.SKIP_BUILD_ARM32 == 'false'
+        run: |
+          $msbuildArgs = @(
+              $env:UWP_Project_Directory,
+              "/p:Platform=ARM",
+              "/p:Configuration=Release",
+              "/p:PackageCertificateKeyFile=$env:SigningCertificate",
+              "/p:PackageCertificatePassword=$env:SigningCertificatePasswd",
+              "/restore"
+          )
+          $maxAttempts = 2
+          $succeeded = $false
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+              Write-Host "==> 编译 ARM32（第 $attempt/$maxAttempts 次尝试）"
+              msbuild @msbuildArgs
+              if ($LASTEXITCODE -eq 0) { $succeeded = $true; break }
+              Write-Warning "编译 ARM32 第 $attempt 次尝试失败，exit code = $LASTEXITCODE"
+          }
+
+          if ($succeeded) {
+              "BUILD_OK_ARM32=true" >> $env:GITHUB_ENV
+          } else {
+              "BUILD_OK_ARM32=false" >> $env:GITHUB_ENV
+              $failedArchs = @($env:ARCH_FAILED_ARCHS -split "," | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+              $failedArchs += "ARM32"
+              "ARCH_FAILED_ARCHS=$($failedArchs -join ",")" >> $env:GITHUB_ENV
+              Write-Warning "编译 ARM32 重试后仍然失败，跳过 ARM32 的打包与上传，继续后续架构"
+              $global:LASTEXITCODE = 0
+          }
         env:
           BuildMode: SideloadOnly
           Configuration: Release
+        continue-on-error: true
+        if: github.event.inputs.enableArm32 == 'true' && env.SKIP_BUILD_ARM32 != 'true'
 
       - name: copy arm32 document
         run: cp C:\Package\安装教程.pdf ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_ARM_Test\安装教程.pdf
-        if: github.event.inputs.enableArm32 == 'true' && env.SKIP_BUILD_ARM32 == 'false'
+        if: github.event.inputs.enableArm32 == 'true' && env.BUILD_OK_ARM32 == 'true'
 
       - name: Remove arm32 useless files
         run: |
@@ -340,20 +606,52 @@ jobs:
           rm -r -fo *.appxsym
           cd Dependencies
           rm -r -fo arm64,x64,x86
-        if: github.event.inputs.enableArm32 == 'true' && env.SKIP_BUILD_ARM32 == 'false'
+        if: github.event.inputs.enableArm32 == 'true' && env.BUILD_OK_ARM32 == 'true'
 
       - name: Create ARM32 archive
         run: Compress-Archive -Path ${{env.UWP_Project_Directory}}\AppPackages\${{env.AppName}}_${{github.event.inputs.version}}_ARM_Test -DestinationPath C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_ARM.zip
-        if: github.event.inputs.enableArm32 == 'true' && env.SKIP_BUILD_ARM32 == 'false'
+        if: github.event.inputs.enableArm32 == 'true' && env.BUILD_OK_ARM32 == 'true'
 
       - name: Update ARM32 release asset
         id: upload-release-asset-ARM32
         uses: actions/upload-release-asset@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        if: github.event.inputs.enableArm32 == 'true' && env.SKIP_BUILD_ARM32 == 'false'
+        if: github.event.inputs.enableArm32 == 'true' && env.BUILD_OK_ARM32 == 'true'
         with:
-          upload_url: ${{ steps.release-drafter.outputs.upload_url }}
+          upload_url: ${{ env.RELEASE_UPLOAD_URL }}
           asset_path: C:\Package\${{env.AppName}}_${{github.event.inputs.version}}_ARM.zip
           asset_name: ${{env.AppName}}_${{github.event.inputs.version}}_ARM.zip
           asset_content_type: application/zip
+
+      - name: Build summary
+        if: always()
+        run: |
+          $arches = @(
+              @{ Key = "X64"; Name = "x64" },
+              @{ Key = "X64_NATIVE"; Name = "x64 native" },
+              @{ Key = "X86"; Name = "x86" },
+              @{ Key = "ARM64"; Name = "ARM64" },
+              @{ Key = "ARM32"; Name = "ARM32" }
+          )
+
+          $lines = @("| 架构 | 结果 |", "| --- | --- |")
+          foreach ($arch in $arches) {
+              $skip = (Get-Item "env:SKIP_BUILD_$($arch.Key)" -ErrorAction SilentlyContinue).Value
+              $buildOk = (Get-Item "env:BUILD_OK_$($arch.Key)" -ErrorAction SilentlyContinue).Value
+              if ($skip -eq "true") {
+                  $result = "release 中已存在包文件，跳过编译"
+              } elseif ($buildOk -eq "true") {
+                  $result = "编译成功，已上传"
+              } elseif ($buildOk -eq "false") {
+                  $result = "编译重试后仍然失败，已跳过"
+              } else {
+                  $result = "未启用"
+              }
+              $lines += "| $($arch.Name) | $result |"
+          }
+
+          $table = $lines -join "`n"
+          $summary = "## Release 构建结果`n`n$table"
+          Write-Host $summary
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
