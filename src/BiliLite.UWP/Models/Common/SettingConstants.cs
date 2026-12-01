@@ -1,4 +1,4 @@
-using BiliLite.Models.Attributes;
+﻿using BiliLite.Models.Attributes;
 using BiliLite.Models.Common.Player;
 using BiliLite.Services;
 using System.Collections.Generic;
@@ -1452,7 +1452,7 @@ namespace BiliLite.Models.Common
             [SettingDefaultValue]
             public const string DEFAULT_WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES =
                 "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=" +
-                "--enable-features=MediaFoundationClearPlayback," +
+                "--enable-features=" +
                 "AllowClearDolbyVisionInMseWhenPlatformEncryptedDvEnabled," +
                 "PlatformAC3Audio";
 
