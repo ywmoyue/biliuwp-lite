@@ -39,7 +39,7 @@ namespace BiliLite.Services
         {
             m_playerControl = control;
             m_playerHost = control;
-            m_toastContainer = control.PlayerToastContainer;
+            m_toastContainer = null;
         }
 
         /// <summary>
@@ -50,6 +50,8 @@ namespace BiliLite.Services
             m_playerHost = host;
             m_toastContainer = container;
         }
+
+        private Canvas ToastContainer => m_toastContainer ?? m_playerControl?.PlayerToastContainer;
 
         public async void KeepStart(string key, string msg)
         {
@@ -73,14 +75,14 @@ namespace BiliLite.Services
             Canvas.SetTop(newToast, m_playerHost.ActualHeight - distanceFromBottom);
 
             m_showPlayerToasts.Add(key, newToast);
-            m_toastContainer.Children.Add(newToast);
+            ToastContainer.Children.Add(newToast);
             newToast.Show();
         }
 
         public async void KeepClose(string key)
         {
             if (!m_showPlayerToasts.TryGetValue(key, out var toast)) return;
-            m_toastContainer.Children.Remove(toast);
+            ToastContainer.Children.Remove(toast);
             m_showPlayerToasts.Remove(key);
         }
 
@@ -148,7 +150,7 @@ namespace BiliLite.Services
             Canvas.SetTop(newToast, m_playerHost.ActualHeight - distanceFromBottom);
 
             m_showPlayerToasts.Add(key, newToast);
-            m_toastContainer.Children.Add(newToast);
+            ToastContainer.Children.Add(newToast);
             newToast.Show();
 
             var newTimer = new Timer();
@@ -179,7 +181,7 @@ namespace BiliLite.Services
             m_playerHost.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, () =>
             {
                 timer.Stop();
-                m_toastContainer.Children.Remove(toast);
+                ToastContainer.Children.Remove(toast);
                 m_showPlayerToasts.Remove(key);
                 m_showPlayerToastTimers.Remove(key);
             });
