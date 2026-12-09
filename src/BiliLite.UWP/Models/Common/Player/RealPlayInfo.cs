@@ -53,6 +53,11 @@ namespace BiliLite.Models.Common.Player
 
         public bool IsLocal { get; set; }
 
+        /// <summary>
+        /// 仅播放音频：不加载视频流、不显示画面
+        /// </summary>
+        public bool AudioOnly { get; set; }
+
         public IDictionary<string, string> Headers { get; set; } = new Dictionary<string, string>();
 
         /// <summary>

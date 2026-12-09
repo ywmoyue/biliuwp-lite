@@ -795,11 +795,35 @@ namespace BiliLite.Controls
                     PlayerSettingABPlaySetPointB.Content = "设置B点";
                 }
             });
-            //仅播放音频
+            //仅播放音频（持久化保存，新视频起播时由 RealPlayInfo.AudioOnly 带到播放器）
+            SwitchVideoEnable.IsOn = SettingService.GetValue(SettingConstants.Player.AUDIO_ONLY,
+                SettingConstants.Player.DEFAULT_AUDIO_ONLY);
             SwitchVideoEnable.Toggled += (e, args) =>
             {
+                SettingService.SetValue(SettingConstants.Player.AUDIO_ONLY, SwitchVideoEnable.IsOn);
+                UpdateAudioOnlyIndicator();
                 _ = m_videoPlayer.SetVideoEnable(!SwitchVideoEnable.IsOn);
             };
+            UpdateAudioOnlyIndicator();
+        }
+
+        /// <summary>
+        /// 仅音频模式下在画面左下角显示提示按钮（提示当前状态 + 点击恢复画面）
+        /// </summary>
+        private void UpdateAudioOnlyIndicator()
+        {
+            if (BottomBtnAudioOnly == null)
+            {
+                return;
+            }
+
+            BottomBtnAudioOnly.Visibility = SwitchVideoEnable.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BottomBtnAudioOnly_Click(object sender, RoutedEventArgs e)
+        {
+            // 复用设置面板的开关，保持状态与持久化一致（Toggled 里会恢复画面）
+            SwitchVideoEnable.IsOn = false;
         }
         private void LoadSutitleSetting()
         {

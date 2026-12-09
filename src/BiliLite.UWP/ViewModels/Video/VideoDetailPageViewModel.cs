@@ -304,32 +304,20 @@ namespace BiliLite.Modules
                 Loading = true;
                 ShowError = false;
                 var needGetUserReq = false;
-                // 正常web获取视频详情
+                // web 详情与推荐视频各自独立取：推荐属于非关键数据，任何失败都只降级
                 var webResult = await videoAPI.DetailWebInterface(id, isbvid).Request();
-                // 通过web获取推荐视频
                 var webRelatesResult = await videoAPI.RelatesWebInterface(id, isbvid).Request();
-                ApiDataModel<VideoDetailModel> data = null;
-                if (webResult.status && webRelatesResult.status)
+
+                var data = await ReadWebDetail(webResult);
+                if (data != null)
                 {
-                    data = await webResult.GetJson<ApiDataModel<VideoDetailModel>>();
-                    if (data.success)
-                    {
-                        data.data.ShortLink = "https://b23.tv/" + data.data.Bvid;
-
-                        // 解析推荐视频
-                        var relatesData = await webRelatesResult.GetJson<ApiDataModel<List<VideoDetailRelatesModel>>>();
-                        if (!relatesData.success)
-                        {
-                            throw new CustomizedErrorException(relatesData.message);
-                        }
-                        data.data.Relates = relatesData.data;
-
-                        needGetUserReq = true;
-                    }
+                    // web端详情接口不返回用户点赞/投币/收藏状态，需要单独查询
+                    needGetUserReq = true;
+                    data.data.Relates = await ReadRelatesOrEmpty(webRelatesResult);
                 }
 
                 // 通过app获取, 作为后备使用
-                if (data == null || !data.success)
+                if (data == null)
                 {
                     var results = await videoAPI.Detail(id, isbvid).Request();
                     if (!results.status)
@@ -344,6 +332,9 @@ namespace BiliLite.Modules
                 {
                     throw new CustomizedErrorException(data.message);
                 }
+
+                // 后备接口不返回推荐视频，保证 UI 拿到空列表而不是 null
+                data.data.Relates ??= new List<VideoDetailRelatesModel>();
 
                 var videoInfoViewModel = m_mapper.Map<VideoDetailViewModel>(data.data);
                 VideoInfo = videoInfoViewModel;
@@ -379,6 +370,57 @@ namespace BiliLite.Modules
             {
                 Loading = false;
             }
+        }
+
+        /// <summary>
+        /// 读取 web 详情：HTTP 失败或业务失败都返回 null，交给 app 接口兜底。
+        /// </summary>
+        private async Task<ApiDataModel<VideoDetailModel>> ReadWebDetail(HttpResults webResult)
+        {
+            if (webResult == null || !webResult.status)
+            {
+                return null;
+            }
+
+            var data = await webResult.GetJson<ApiDataModel<VideoDetailModel>>();
+            if (data?.success != true)
+            {
+                return null;
+            }
+
+            data.data.ShortLink = "https://b23.tv/" + data.data.Bvid;
+            return data;
+        }
+
+        /// <summary>
+        /// 读取相关推荐：属于非关键数据，请求失败、业务失败、解析异常一律降级为空列表，
+        /// 不允许阻塞视频详情与播放。
+        /// </summary>
+        private async Task<List<VideoDetailRelatesModel>> ReadRelatesOrEmpty(HttpResults relatesResult)
+        {
+            try
+            {
+                if (relatesResult == null || !relatesResult.status)
+                {
+                    _logger.Warn($"相关推荐请求失败，已忽略: {relatesResult?.message}");
+                    return new List<VideoDetailRelatesModel>();
+                }
+
+                var relatesData =
+                    await relatesResult.GetJson<ApiDataModel<List<VideoDetailRelatesModel>>>();
+                if (relatesData.success)
+                {
+                    return relatesData.data ?? new List<VideoDetailRelatesModel>();
+                }
+
+                _logger.Warn($"相关推荐获取失败，已忽略: {relatesData.message}");
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("相关推荐解析失败，已忽略", ex);
+            }
+
+            return new List<VideoDetailRelatesModel>();
         }
 
         public async Task LoadDeferredVideoDetailData()

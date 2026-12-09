@@ -61,6 +61,8 @@ namespace BiliLite.Models.Common.Settings
             { "启用开发模式", "PlaySettings:SwitchEnableWebPlayerDevMode:SEPlayerType" },
             { "WebPlayer 音视频进度同步阈值1", "PlaySettings:NumberBoxWebPlayerAVPositionSyncThreshold1:SEPlayerType" },
             { "WebPlayer 音视频进度同步阈值2", "PlaySettings:NumberBoxWebPlayerAVPositionSyncThreshold2:SEPlayerType" },
+            { "WebPlayer Dash模式", "PlaySettings:SwitchEnableWebPlayerDashMode:SEPlayerType" },
+            { "转发 WebView 日志", "PlaySettings:SwitchEnableWebPlayerLogForward:SEPlayerType" },
             { "多线程下载", "PlaySettings:SwitchMultiThreadDownload" },
             { "多线程下载线程数", "PlaySettings:ComboBoxMultiThreadDownloadThreads:SEMultiThreadDownload" },
             { "多线程下载节点", "PlaySettings:ComboBoxMultiThreadDownloadCdnMode:SEMultiThreadDownload" },

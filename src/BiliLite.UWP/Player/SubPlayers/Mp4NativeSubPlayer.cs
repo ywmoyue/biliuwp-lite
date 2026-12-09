@@ -293,11 +293,8 @@ namespace BiliLite.Player.SubPlayers
         public override async Task SetVideoEnable(bool enable)
         {
             EnsurePlayerElement();
+            // 仅静音画面显示，不能暂停：音频与视频在同一个播放器里，暂停会把声音一起停掉
             m_playerElement.Visibility = enable ? Visibility.Visible : Visibility.Collapsed;
-            if (!enable)
-            {
-                m_mediaPlayer?.Pause();
-            }
         }
 
         public override async Task<byte[]> CaptureAsync()
