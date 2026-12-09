@@ -135,6 +135,20 @@ namespace BiliLite.Player.SubPlayers
             await m_ShakaPlayerControl.Seek(value);
         }
 
+        /// <summary>
+        /// 直播是复用流（音频与视频在同一路流里），无法只拉音频，
+        /// 因此仅音频只切换画面显示，不重载播放器、不暂停，避免直播流重连。
+        /// </summary>
+        public override async Task SetVideoEnable(bool enable)
+        {
+            if (m_ShakaPlayerControl == null)
+            {
+                return;
+            }
+
+            await m_ShakaPlayerControl.SetAudioOnly(!enable);
+        }
+
         private async Task StopCore()
         {
             await m_ShakaPlayerControl.Pause();

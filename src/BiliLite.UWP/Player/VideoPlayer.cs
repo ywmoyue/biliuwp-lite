@@ -227,6 +227,12 @@ namespace BiliLite.Player
             await m_subPlayer.SetRate(m_rate);
             await m_subPlayer.Load();
 
+            // 仅音频设置随 RealPlayInfo 带下来，各引擎按自身能力应用（WebPlayer 已按仅音频负载加载）
+            if (m_realPlayInfo?.AudioOnly == true)
+            {
+                await m_subPlayer.SetVideoEnable(false);
+            }
+
             if (loadVersion != Volatile.Read(ref m_loadVersion))
             {
                 _logger.Info($"VideoPlayer.Load: stale after subplayer load, stop created player, subPlayer={m_subPlayer?.GetType().Name}, type={m_subPlayer?.Type}");
@@ -413,6 +419,9 @@ namespace BiliLite.Player
             Interlocked.Increment(ref m_loadVersion);
             UnLoadPlayerEvents(m_subPlayer);
             await m_subPlayer.Stop();
+            // 真正释放子播放器资源：WebPlayer 会在这里关掉 WebView2 实例（含 DevTools），
+            // 否则关闭页面后旧页面仍活着继续缓冲/解码。
+            (m_subPlayer as IDisposable)?.Dispose();
             EmitBufferingChanged(false, force: true);
             EmitBufferCacheChanged(0, force: true);
         }

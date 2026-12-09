@@ -886,6 +886,15 @@ namespace BiliLite.Models.Common
             public const bool DEFAULT_LOW_DELAY_MODE = false;
 
             /// <summary>
+            /// 直播仅播放音频（不显示画面）
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string LIVE_AUDIO_ONLY = "LiveAudioOnly";
+
+            [SettingDefaultValue]
+            public const bool DEFAULT_LIVE_AUDIO_ONLY = false;
+
+            /// <summary>
             /// 显示底部礼物栏
             /// </summary>
             [SettingKey(typeof(bool))]
@@ -1496,6 +1505,33 @@ namespace BiliLite.Models.Common
 
             [SettingDefaultValue]
             public const double DEFAULT_WEB_PLAYER_AV_POSITION_SYNC_THRESHOLD_2 = 0.6d;
+
+            /// <summary>
+            /// WebPlayer 使用 DASH(MPD) 模式播放：单个播放器加载生成的 MPD，音画同步交由 shaka 处理
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string WEB_PLAYER_DASH_MODE = "WebPlayerDashMode";
+
+            [SettingDefaultValue]
+            public const bool DEFAULT_WEB_PLAYER_DASH_MODE = false;
+
+            /// <summary>
+            /// 仅播放音频（点播）
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string AUDIO_ONLY = "PlayerAudioOnly";
+
+            [SettingDefaultValue]
+            public const bool DEFAULT_AUDIO_ONLY = false;
+
+            /// <summary>
+            /// 把 WebView（播放器页面）的 console 日志与未捕获异常转发到应用日志
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string WEB_PLAYER_FORWARD_CONSOLE_LOG = "WebPlayerForwardConsoleLog";
+
+            [SettingDefaultValue]
+            public const bool DEFAULT_WEB_PLAYER_FORWARD_CONSOLE_LOG = false;
 
             /// <summary>
             /// 重试关闭播放器

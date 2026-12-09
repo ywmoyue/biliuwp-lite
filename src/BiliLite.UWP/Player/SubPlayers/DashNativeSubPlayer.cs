@@ -673,16 +673,24 @@ namespace BiliLite.Player.SubPlayers
             {
                 EnsurePlayerElement();
                 m_playerElement.Visibility = enable ? Visibility.Visible : Visibility.Collapsed;
-                if (!enable)
+                if (enable)
                 {
-                    if (m_timelineController != null)
+                    // 恢复画面：重新挂回 timeline，由控制器统一驱动音画
+                    if (m_mediaPlayer != null && m_timelineController != null
+                        && !ReferenceEquals(m_mediaPlayer.TimelineController, m_timelineController))
                     {
-                        m_timelineController.Pause();
+                        m_mediaPlayer.TimelineController = m_timelineController;
                     }
-                    else
-                    {
-                        m_mediaPlayer?.Pause();
-                    }
+                    return;
+                }
+
+                // 音视频是两条独立 MediaPlayer，由同一个 timeline 控制器驱动。
+                // 仅音频时只停视频那一路：先解绑 timeline 再暂停，音频与 timeline 继续推进。
+                if (m_mediaPlayer != null && m_timelineController != null
+                    && ReferenceEquals(m_mediaPlayer.TimelineController, m_timelineController))
+                {
+                    m_mediaPlayer.TimelineController = null;
+                    m_mediaPlayer.Pause();
                 }
             });
         }
