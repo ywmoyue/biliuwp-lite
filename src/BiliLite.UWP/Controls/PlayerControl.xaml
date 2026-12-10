@@ -540,7 +540,14 @@
                             Visibility="{x:Bind m_viewModel.ShowWebPlayer, Mode=OneWay}" />
                     </Grid>
 
-                    <!--  字幕  -->
+                    <!--  弹幕  -->
+                    <Grid>
+                        <canvas:CanvasAnimatedControl x:Name="DanmakuCanvas" Background="Transparent"/>
+                    </Grid>
+                    <Grid>
+                        <danmaku:Danmaku x:Name="DanmuControl" />
+                    </Grid>
+                    <!--  字幕（必须置于弹幕层之上，否则会被弹幕层遮挡导致不显示）  -->
                     <Border
                         x:Name="BorderSubtitle"
                         Margin="0,0,0,24"
@@ -549,13 +556,6 @@
                         VerticalAlignment="Bottom"
                         Opacity="{Binding ElementName=SubtitleSettingOpacity, Path=Value, Mode=OneWay}"
                         Visibility="Collapsed" />
-                    <!--  弹幕  -->
-                    <Grid>
-                        <canvas:CanvasAnimatedControl x:Name="DanmakuCanvas" Background="Transparent"/>
-                    </Grid>
-                    <Grid>
-                        <danmaku:Danmaku x:Name="DanmuControl" />
-                    </Grid>
                     <!--  亮度  -->
                     <Grid
                         x:Name="BrightnessShield"
