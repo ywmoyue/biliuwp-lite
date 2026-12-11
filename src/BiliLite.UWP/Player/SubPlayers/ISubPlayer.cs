@@ -94,6 +94,16 @@ namespace BiliLite.Player.SubPlayers
 
         public abstract Task SetPosition(double value);
 
+        /// <summary>
+        /// 写入媒体会话前的最后一道夹取。PlaybackSession.Position / TimelineController.Position /
+        /// HTMLMediaElement.currentTime 对越界值都会抛 E_INVALIDARG
+        /// （"Value does not fall within the expected range."），因此每个子播放器写会话前都要过这里。
+        /// </summary>
+        protected double NormalizeSeekPosition(double value)
+        {
+            return PlayerSeek.Normalize(value, Duration);
+        }
+
         public virtual async Task SetRatioMode(int mode)
         {
         }

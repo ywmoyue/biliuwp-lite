@@ -140,12 +140,39 @@ namespace BiliLite
                 }
                 else
                 {
+                    LogUnhandledExceptionDetail(e.Exception);
                     logger.Log("程序运行出现错误", LogType.Error, e.Exception);
                     NotificationShowExtensions.ShowMessageToast("程序出现一个错误，已记录");
                 }
             }
             catch (Exception)
             {
+            }
+        }
+
+        /// <summary>
+        /// 未处理异常定位用：UWP 会把原生/XAML 侧返回的错误（如 E_INVALIDARG 对应的
+        /// “Value does not fall within the expected range.”）投成没有托管堆栈的异常，
+        /// 原来只记 Message 无法判断是哪一层抛的，这里补上 HResult、异常类型和堆栈有无。
+        /// </summary>
+        private static void LogUnhandledExceptionDetail(Exception ex)
+        {
+            if (ex == null)
+            {
+                logger.Error("未处理异常详情: Exception 为 null");
+                return;
+            }
+
+            try
+            {
+                logger.Error(
+                    $"未处理异常详情: HResult=0x{ex.HResult:X8}({ex.HResult}), Type={ex.GetType().FullName}, " +
+                    $"HasStackTrace={!string.IsNullOrEmpty(ex.StackTrace)}, Source={ex.Source}, TargetSite={ex.TargetSite?.Name}, " +
+                    $"Inner={ex.InnerException?.GetType().Name}:{ex.InnerException?.Message}");
+            }
+            catch (Exception logEx)
+            {
+                logger.Error("未处理异常详情记录失败:" + logEx.Message);
             }
         }
 

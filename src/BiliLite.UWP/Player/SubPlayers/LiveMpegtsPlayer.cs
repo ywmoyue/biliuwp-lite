@@ -131,6 +131,7 @@ public class LiveMpegtsPlayer : ISubPlayer, ISubWebPlayer
 
     public override async Task SetPosition(double value)
     {
+        value = NormalizeSeekPosition(value);
         m_position = value;
         await m_playerControl.Seek(value);
     }

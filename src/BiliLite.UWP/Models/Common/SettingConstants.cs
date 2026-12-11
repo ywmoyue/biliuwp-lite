@@ -1359,6 +1359,19 @@ namespace BiliLite.Models.Common
             public const string HIGH_RATE_PLAY_SPEED = "HighRatePlaySpeed";
 
             /// <summary>
+            /// 播放器左右滑动调进度：整条进度条宽度对应的秒数。
+            /// 0（默认）表示按视频长度自适应，见 PlayerSeek.ResolveSwipeSecondsPerWidth。
+            /// </summary>
+            [SettingKey(typeof(double))]
+            public const string PROGRESS_SWIPE_SECONDS_PER_WIDTH = "ProgressSwipeSecondsPerWidth";
+
+            /// <summary>
+            /// 滑动调进度灵敏度默认值：0 = 按视频长度自适应（时长/4，夹在 30~120 秒）
+            /// </summary>
+            [SettingDefaultValue]
+            public const double DEFAULT_PROGRESS_SWIPE_SECONDS_PER_WIDTH = 0d;
+
+            /// <summary>
             /// 倍速播放速度默认选项
             /// </summary>
             [SettingDefaultValue]
