@@ -452,16 +452,46 @@ namespace BiliLite.Player.SubPlayers
 
         public override async Task SetPosition(double value)
         {
+            value = NormalizeSeekPosition(value);
             if (m_timelineController != null)
             {
-                m_timelineController.Position = TimeSpan.FromSeconds(value);
+                _logger.Debug($"DashNative.SetPosition(timeline): position={value:F3}, duration={Duration:F3}, " +
+                              $"state={m_timelineController.State}, clockRate={m_timelineController.ClockRate}");
+                try
+                {
+                    m_timelineController.Position = TimeSpan.FromSeconds(value);
+                }
+                catch (Exception ex)
+                {
+                    // 只记录再抛出：TimelineController.Position 仍然拒绝该值时就是这句 E_INVALIDARG
+                    _logger.Error($"DashNative.SetPosition(timeline) 失败: position={value:F3}, duration={Duration:F3}, " +
+                                  $"HResult=0x{ex.HResult:X8}, {ex.Message}", ex);
+                    throw;
+                }
+
                 return;
             }
 
             if (m_mediaPlayer?.PlaybackSession != null)
             {
-                m_mediaPlayer.PlaybackSession.Position = TimeSpan.FromSeconds(value);
+                _logger.Debug($"DashNative.SetPosition(session): position={value:F3}, duration={Duration:F3}, " +
+                              $"state={m_mediaPlayer.PlaybackSession.PlaybackState}, canSeek={m_mediaPlayer.PlaybackSession.CanSeek}");
+                try
+                {
+                    m_mediaPlayer.PlaybackSession.Position = TimeSpan.FromSeconds(value);
+                }
+                catch (Exception ex)
+                {
+                    // 定位用：只记录再抛出，PlaybackSession.Position 越界时就是这句 E_INVALIDARG
+                    _logger.Error($"DashNative.SetPosition(session) 失败: position={value:F3}, duration={Duration:F3}, " +
+                                  $"HResult=0x{ex.HResult:X8}, {ex.Message}", ex);
+                    throw;
+                }
+
+                return;
             }
+
+            _logger.Warn($"DashNative.SetPosition: 播放器未就绪，忽略 position={value:F3}");
         }
 
         private async Task StopCore(bool detachElement = true)

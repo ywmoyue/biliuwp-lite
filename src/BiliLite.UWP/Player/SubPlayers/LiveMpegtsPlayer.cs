@@ -1,4 +1,4 @@
-﻿using BiliLite.Models.Common.Player;
+using BiliLite.Models.Common.Player;
 using BiliLite.Models.Common;
 using BiliLite.Player.MediaInfos;
 using BiliLite.Player.WebPlayer.Models;
@@ -131,6 +131,7 @@ public class LiveMpegtsPlayer : ISubPlayer, ISubWebPlayer
 
     public override async Task SetPosition(double value)
     {
+        value = NormalizeSeekPosition(value);
         m_position = value;
         await m_playerControl.Seek(value);
     }

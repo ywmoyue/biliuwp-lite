@@ -318,6 +318,10 @@ namespace BiliLite.Player
                 return;
             }
 
+            // 会话层门面：进入子播放器前再夹一次，任何来源的越界值都不允许传到
+            // PlaybackSession.Position / TimelineController.Position / HTMLMediaElement.currentTime
+            value = PlayerSeek.Normalize(value, Duration);
+
             // 若用户在暂停态拖动进度，Seek 后应保持暂停，不自动播放。
             if (m_playerController?.PauseState?.IsPaused == true)
             {

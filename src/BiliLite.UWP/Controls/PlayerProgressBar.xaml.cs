@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Xaml;
@@ -7,6 +7,7 @@ using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using BiliLite.Extensions;
+using BiliLite.Player;
 
 //https://go.microsoft.com/fwlink/?LinkId=234236 上介绍了“用户控件”项模板
 
@@ -77,34 +78,50 @@ public sealed partial class PlayerProgressBar : UserControl
     private void UpdateProgress()
     {
         var progress = UpdateProgressRectangle(Position);
-        Canvas.SetLeft(ProgressThumb, progress * (TrackGrid.ActualWidth - ProgressThumb.ActualWidth));
+        var thumbTrackWidth = GetThumbTrackWidth();
+        Canvas.SetLeft(ProgressThumb, progress * thumbTrackWidth);
     }
 
+    /// <summary>
+    /// 更新进度条显示。
+    /// 注意：FrameworkElement.Width 不接受负数/NaN，否则 XAML 会抛 E_INVALIDARG
+    /// （"Value does not fall within the expected range."），所以这里必须先把比例夹到 [0,1]。
+    /// </summary>
     private double UpdateProgressRectangle(double position)
     {
-        // 更新进度条显示
-        if (Duration > 0)
-        {
-            double progress = position / Duration;
-            ProgressRectangle.Width = progress * TrackGrid.ActualWidth;
-            return progress;
-        }
-        else
-        {
-            ProgressRectangle.Width = 0;
-            return 0;
-        }
+        var ratio = PlayerSeek.ClampRatio(position, Duration);
+        ProgressRectangle.Width = ratio * Math.Max(0, TrackGrid.ActualWidth);
+        return ratio;
+    }
+
+    /// <summary>Thumb 可移动范围（不为负）。</summary>
+    private double GetThumbTrackWidth()
+    {
+        var width = TrackGrid.ActualWidth - ProgressThumb.ActualWidth;
+        return PlayerSeek.IsFinite(width) && width > 0 ? width : 0;
+    }
+
+    /// <summary>把 Thumb 的左边距换算成合法进度（秒）。</summary>
+    private double ComputePositionFromThumb(double thumbLeft)
+    {
+        // 复用比例夹取：Thumb 越界或读数异常（NaN/Inf）时都能得到 [0,1] 的合法比例
+        var ratio = PlayerSeek.ClampRatio(thumbLeft, GetThumbTrackWidth());
+        return PlayerSeek.Normalize(ratio * Duration, Duration);
     }
 
     private void ProgressThumb_DragDelta(object sender, DragDeltaEventArgs e)
     {
         _isDragging = true; // 标记正在拖拽
-        double newX = Canvas.GetLeft(ProgressThumb) + e.HorizontalChange;
-        newX = Math.Max(0, Math.Min(TrackGrid.ActualWidth - ProgressThumb.ActualWidth, newX));
+        var thumbLeft = Canvas.GetLeft(ProgressThumb);
+        if (!PlayerSeek.IsFinite(thumbLeft))
+        {
+            thumbLeft = 0;
+        }
+
+        var newX = Math.Clamp(thumbLeft + e.HorizontalChange, 0, GetThumbTrackWidth());
         Canvas.SetLeft(ProgressThumb, newX);
 
-        double progress = newX / (TrackGrid.ActualWidth - ProgressThumb.ActualWidth);
-        var position = progress * Duration;
+        var position = ComputePositionFromThumb(newX);
         PositionChanged?.Invoke(this, position);
         UpdateProgressRectangle(position);
     }
@@ -112,15 +129,15 @@ public sealed partial class PlayerProgressBar : UserControl
     private void ProgressThumb_DragCompleted(object sender, DragCompletedEventArgs e)
     {
         _isDragging = false; // 拖拽结束
-        double progress = Canvas.GetLeft(ProgressThumb) / (TrackGrid.ActualWidth - ProgressThumb.ActualWidth);
-        PositionChanged?.Invoke(this, progress * Duration);
+        PositionChanged?.Invoke(this, ComputePositionFromThumb(Canvas.GetLeft(ProgressThumb)));
     }
 
     private void TrackGrid_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
         var point = e.GetCurrentPoint(TrackGrid);
-        var progress = (long) ((point.Position.X / TrackGrid.ActualWidth) * Duration);
-        var displayTime = progress.ProgressToTime();
+        var trackWidth = Math.Max(0, TrackGrid.ActualWidth);
+        var ratio = trackWidth > 0 ? Math.Clamp(point.Position.X / trackWidth, 0, 1) : 0;
+        var displayTime = ((long)(ratio * Math.Max(0, Duration))).ProgressToTime();
         ProgressToolTip.Content = displayTime;
         // 动态更新 ToolTip 的位置
         var transform = TrackGrid.TransformToVisual(Window.Current.Content);
@@ -131,11 +148,9 @@ public sealed partial class PlayerProgressBar : UserControl
     private void TrackGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         var point = e.GetCurrentPoint(TrackGrid);
-        double newX = point.Position.X - ProgressThumb.ActualWidth / 2;
-        newX = Math.Max(0, Math.Min(TrackGrid.ActualWidth - ProgressThumb.ActualWidth, newX));
+        var newX = Math.Clamp(point.Position.X - ProgressThumb.ActualWidth / 2, 0, GetThumbTrackWidth());
         Canvas.SetLeft(ProgressThumb, newX);
 
-        double progress = newX / (TrackGrid.ActualWidth - ProgressThumb.ActualWidth);
-        PositionChanged?.Invoke(this, progress * Duration);
+        PositionChanged?.Invoke(this, ComputePositionFromThumb(newX));
     }
 }

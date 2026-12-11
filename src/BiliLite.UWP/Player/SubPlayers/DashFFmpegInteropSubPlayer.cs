@@ -304,6 +304,7 @@ namespace BiliLite.Player.SubPlayers
 
         public override async Task SetPosition(double value)
         {
+            value = NormalizeSeekPosition(value);
             if (m_timelineController != null)
             {
                 m_timelineController.Position = TimeSpan.FromSeconds(value);

@@ -193,6 +193,7 @@ namespace BiliLite.Player.SubPlayers
 
         public override async Task SetPosition(double value)
         {
+            value = NormalizeSeekPosition(value);
             if (m_mediaPlayer?.PlaybackSession != null)
             {
                 m_mediaPlayer.PlaybackSession.Position = TimeSpan.FromSeconds(value);

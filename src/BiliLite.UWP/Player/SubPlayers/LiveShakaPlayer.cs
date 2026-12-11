@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using BiliLite.Controls;
 using BiliLite.Models.Common;
@@ -131,6 +131,7 @@ namespace BiliLite.Player.SubPlayers
 
         public override async Task SetPosition(double value)
         {
+            value = NormalizeSeekPosition(value);
             m_position = value;
             await m_ShakaPlayerControl.Seek(value);
         }

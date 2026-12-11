@@ -254,6 +254,7 @@ namespace BiliLite.Player.SubPlayers
 
         public override async Task SetPosition(double value)
         {
+            value = NormalizeSeekPosition(value);
             m_position = value;
             if (m_playerControl == null)
             {
