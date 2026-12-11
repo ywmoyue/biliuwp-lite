@@ -690,6 +690,8 @@ namespace BiliLite.Player.SubPlayers
         private MediaPlayer CreateVideoPlayer(bool autoPlay, bool trackBuffering)
         {
             var mediaPlayer = new MediaPlayer();
+            // 系统媒体控制（封面/标题）由 PlayerControl 统一接管，关闭自动集成避免出现重复的媒体会话
+            mediaPlayer.CommandManager.IsEnabled = false;
             mediaPlayer.AutoPlay = autoPlay;
             mediaPlayer.MediaOpened += MediaPlayerOnMediaOpened;
             mediaPlayer.MediaEnded += MediaPlayerOnMediaEnded;
@@ -804,6 +806,7 @@ namespace BiliLite.Player.SubPlayers
 
             m_mediaPlayer = CreateVideoPlayer(autoPlay: false, trackBuffering: !isVideoLocal);
             m_audioPlayer = new MediaPlayer();
+            m_audioPlayer.CommandManager.IsEnabled = false;
             m_audioPlayer.AutoPlay = false;
             m_audioPlayer.MediaFailed += AudioPlayerOnMediaFailed;
             if (isVideoLocal)

@@ -48,6 +48,7 @@ using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.Graphics.Display;
 using Windows.Media;
+using Windows.Media.Playback;
 using Windows.Storage;
 using Windows.Storage.Streams;
 using Windows.System.Display;
@@ -177,6 +178,10 @@ namespace BiliLite.Controls
         List<int> danmakuLoadedSegment;
         DisplayRequest dispRequest;
         SystemMediaTransportControls _systemMediaTransportControls;
+        /// <summary>
+        /// 仅用于持有系统媒体控制（SMTC）会话，不参与实际播放。
+        /// </summary>
+        private MediaPlayer m_systemMediaPlayer;
         DispatcherTimer timer_focus;
         private readonly DanmakuListControl m_danmakuListControl;
         public double CurrentPosition => GetCurrentPosition();
@@ -419,12 +424,7 @@ namespace BiliLite.Controls
         {
             ShowCursor();
             //MainWindow.Current.CoreWindow.PointerCursor = new Windows.UI.Core.CoreCursor(Windows.UI.Core.CoreCursorType.Arrow, 0);
-            if (_systemMediaTransportControls != null)
-            {
-                _systemMediaTransportControls.DisplayUpdater.ClearAll();
-                _systemMediaTransportControls.IsEnabled = false;
-                _systemMediaTransportControls = null;
-            }
+            ReleaseSystemMediaTransportControls();
 
             danmuTimer?.Stop();
             timer_focus?.Stop();
@@ -434,26 +434,11 @@ namespace BiliLite.Controls
         private async void PlayerControl_Loaded(object sender, RoutedEventArgs e)
         {
             BtnFoucs.Focus(FocusState.Programmatic);
-            _systemMediaTransportControls = null;
-
-            // TODO: 功能经验证无效，待重新实现
-            //{
-            //    var _nativeMp = new Windows.Media.Playback.MediaPlayer();
-            //    _nativeMp.CommandManager.IsEnabled = false; // 禁用原生播放器的命令管理器.
-            //    _systemMediaTransportControls = _nativeMp.SystemMediaTransportControls;
-            //    _systemMediaTransportControls.IsEnabled = true; // 启用系统媒体控制.
-            //    _systemMediaTransportControls.IsPlayEnabled = true;
-            //    _systemMediaTransportControls.IsPauseEnabled = true;
-            //    if (CurrentPlayItem != null)
-            //    {
-            //        SystemMediaTransportControlsDisplayUpdater updater = _systemMediaTransportControls?.DisplayUpdater;
-            //        updater.Type = MediaPlaybackType.Video;
-            //        updater.VideoProperties.Title = CurrentPlayItem.title;
-            //        updater.Update();
-            //    }
-            //    _systemMediaTransportControls.ButtonPressed += _systemMediaTransportControls_ButtonPressed;
-            //}
-
+            InitSystemMediaTransportControls();
+            if (CurrentPlayItem != null)
+            {
+                await UpdateSystemMediaTransportControlsDisplay();
+            }
 
             danmuTimer.Start();
             timer_focus.Start();
@@ -478,6 +463,97 @@ namespace BiliLite.Controls
                     break;
                 default:
                     break;
+            }
+        }
+
+        /// <summary>
+        /// 初始化系统媒体控制（音量浮层、媒体卡片、锁屏）。
+        /// WinUI3 桌面应用没有 CoreWindow，<c>SystemMediaTransportControls.GetForCurrentView()</c>
+        /// 会抛 COMException(0x80070578 Invalid window handle)，只能从 MediaPlayer 上取。
+        /// 这里用一个不参与播放的 MediaPlayer 专门持有 SMTC 会话，避免子播放器反复重建导致会话丢失。
+        /// </summary>
+        private void InitSystemMediaTransportControls()
+        {
+            if (_systemMediaTransportControls != null)
+            {
+                return;
+            }
+
+            try
+            {
+                m_systemMediaPlayer?.Dispose();
+                m_systemMediaPlayer = new MediaPlayer
+                {
+                    AutoPlay = false,
+                    IsMuted = true,
+                };
+                // 手动接管系统媒体按钮，避免 CommandManager 与自身的播放状态机互相覆盖
+                m_systemMediaPlayer.CommandManager.IsEnabled = false;
+
+                var controls = m_systemMediaPlayer.SystemMediaTransportControls;
+                controls.IsEnabled = true;
+                controls.IsPlayEnabled = true;
+                controls.IsPauseEnabled = true;
+                controls.ButtonPressed += _systemMediaTransportControls_ButtonPressed;
+                _systemMediaTransportControls = controls;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("初始化系统媒体控制失败", ex);
+                _systemMediaTransportControls = null;
+                m_systemMediaPlayer?.Dispose();
+                m_systemMediaPlayer = null;
+            }
+        }
+
+        /// <summary>
+        /// 释放系统媒体控制，关闭时调用，避免残留媒体会话
+        /// </summary>
+        private void ReleaseSystemMediaTransportControls()
+        {
+            try
+            {
+                if (_systemMediaTransportControls != null)
+                {
+                    _systemMediaTransportControls.ButtonPressed -= _systemMediaTransportControls_ButtonPressed;
+                    _systemMediaTransportControls.DisplayUpdater.ClearAll();
+                    _systemMediaTransportControls.IsEnabled = false;
+                    _systemMediaTransportControls = null;
+                }
+
+                m_systemMediaPlayer?.Dispose();
+                m_systemMediaPlayer = null;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("释放系统媒体控制失败", ex);
+                _systemMediaTransportControls = null;
+                m_systemMediaPlayer = null;
+            }
+        }
+
+        /// <summary>
+        /// 更新系统媒体控制显示的信息（标题、封面）
+        /// </summary>
+        private async Task UpdateSystemMediaTransportControlsDisplay()
+        {
+            if (_systemMediaTransportControls == null || CurrentPlayItem == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var updater = _systemMediaTransportControls.DisplayUpdater;
+                updater.ClearAll();
+                updater.Type = MediaPlaybackType.Video;
+                updater.VideoProperties.Title = CurrentPlayItem.title;
+                updater.Thumbnail = await VideoPlayer.CreateSystemMediaThumbnailAsync(CurrentPlayItem.cover);
+                updater.Update();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("更新系统媒体信息失败", ex);
             }
         }
 
@@ -1172,10 +1248,7 @@ namespace BiliLite.Controls
             TopTitle.Text = CurrentPlayItem.title;
             if (_systemMediaTransportControls != null)
             {
-                SystemMediaTransportControlsDisplayUpdater updater = _systemMediaTransportControls.DisplayUpdater;
-                updater.Type = MediaPlaybackType.Video;
-                updater.VideoProperties.Title = CurrentPlayItem.title;
-                updater.Update();
+                await UpdateSystemMediaTransportControlsDisplay();
             }
 
             //设置下一集按钮的显示

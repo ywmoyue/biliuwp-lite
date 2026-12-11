@@ -108,6 +108,8 @@ namespace BiliLite.Player.SubPlayers
             await StopCore(detachElement: false);
 
             m_mediaPlayer = new MediaPlayer();
+            // 系统媒体控制（封面/标题）由 PlayerControl 统一接管，关闭自动集成避免出现重复的媒体会话
+            m_mediaPlayer.CommandManager.IsEnabled = false;
             m_mediaPlayer.AutoPlay = m_realPlayInfo?.IsAutoPlay == true;
             m_mediaPlayer.MediaOpened += MediaPlayerOnMediaOpened;
             m_mediaPlayer.MediaEnded += MediaPlayerOnMediaEnded;
