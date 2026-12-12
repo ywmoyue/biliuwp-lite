@@ -48,6 +48,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AutoMapper" Version="13.0.1" />
+    <PackageReference Include="BiliLite.Danmaku" Version="0.1.0" />
     <PackageReference Include="CommunityToolkit.Labs.WinUI.Controls.MarkdownTextBlock" Version="0.1.251030-build.2370" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.ColorPicker" Version="8.1.240916" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.2.250402" />
@@ -57,7 +58,6 @@
     <PackageReference Include="CommunityToolkit.WinUI.Extensions" Version="8.2.250402" />
     <PackageReference Include="CommunityToolkit.WinUI.Helpers" Version="8.2.250402" />
     <PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.2.250402" />
-    <PackageReference Include="DanmakuFrostMaster.Fork.WinUI" Version="1.0.2" />
     <PackageReference Include="Downloader" Version="4.0.3" />
     <PackageReference Include="Flurl.Http" Version="3.2.4" />
     <PackageReference Include="Grpc.Net.Client.Web" Version="2.55.0" />
@@ -78,7 +78,6 @@
     <PackageReference Include="NLog" Version="5.2.2" />
     <PackageReference Include="NLog.Config" Version="4.7.5" />
     <PackageReference Include="NLog.Extensions.Logging" Version="5.3.2" />
-    <PackageReference Include="NSDanmaku.WinUI" Version="1.0.0" />
     <PackageReference Include="OpenCCNET" Version="1.0.2" />
     <PackageReference Include="PropertyChanged.Fody" Version="4.1.0" />
     <PackageReference Include="QRCoder" Version="1.4.3" />
