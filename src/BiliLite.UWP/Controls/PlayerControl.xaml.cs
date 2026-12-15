@@ -64,6 +64,7 @@ namespace BiliLite.Controls
     public sealed partial class PlayerControl : UserControl, IDisposable
     {
         private static readonly ILogger _logger = GlobalLogger.FromCurrentType();
+        private readonly DanmakuEngineType m_danmakuEngine;
         private readonly bool m_useNsDanmaku = true;
         private readonly IDanmakuController m_danmakuController;
         private readonly VideoDanmakuSettingsControlViewModel m_danmakuSettingsControlViewModel;
@@ -309,17 +310,23 @@ namespace BiliLite.Controls
             m_qualitySliderTooltipConverter = new QualitySliderTooltipConverter();
             m_playSpeedSliderTooltipConverter = new PlaySpeedSliderTooltipConverter(m_playSpeedMenuService);
 
-            m_useNsDanmaku = (DanmakuEngineType)SettingService.GetValue(SettingConstants.VideoDanmaku.DANMAKU_ENGINE,
-                (int)SettingConstants.VideoDanmaku.DEFAULT_DANMAKU_ENGINE) == DanmakuEngineType.NSDanmaku;
-            if (m_useNsDanmaku)
+            m_danmakuEngine = (DanmakuEngineType)SettingService.GetValue(SettingConstants.VideoDanmaku.DANMAKU_ENGINE,
+                (int)SettingConstants.VideoDanmaku.DEFAULT_DANMAKU_ENGINE);
+            m_useNsDanmaku = m_danmakuEngine == DanmakuEngineType.NSDanmaku;
+            switch (m_danmakuEngine)
             {
-                m_danmakuController = App.ServiceProvider.GetRequiredService<NsDanmakuController>();
-                m_danmakuController.Init(DanmuControl);
-            }
-            else
-            {
-                m_danmakuController = App.ServiceProvider.GetRequiredService<FrostMasterDanmakuController>();
-                m_danmakuController.Init(DanmakuCanvas);
+                case DanmakuEngineType.DirectX:
+                    m_danmakuController = App.ServiceProvider.GetRequiredService<DirectXDanmakuController>();
+                    m_danmakuController.Init(DanmakuDirectXHost);
+                    break;
+                case DanmakuEngineType.FrostDanmakuMaster:
+                    m_danmakuController = App.ServiceProvider.GetRequiredService<FrostMasterDanmakuController>();
+                    m_danmakuController.Init(DanmakuCanvas);
+                    break;
+                default:
+                    m_danmakuController = App.ServiceProvider.GetRequiredService<NsDanmakuController>();
+                    m_danmakuController.Init(DanmuControl);
+                    break;
             }
 
             if ((PlayerToolBarStyleTypes)SettingService.GetValue(SettingConstants.Player.PLAYER_TOOL_BAR_STYLE_TYPE,
@@ -3701,6 +3708,19 @@ namespace BiliLite.Controls
             }
             finally
             {
+                // 弹幕引擎（DirectX）持有渲染线程与 D3D 设备，必须随页面释放：
+                // 放在 finally 保证上面的 await 抛异常时也会回收，否则每进一次视频页就泄漏一套渲染资源。
+                // 先把 UpdateTime 的来源停掉，再释放控制器（控制器 Dispose 本身幂等）。
+                try
+                {
+                    danmuTimer?.Stop();
+                    m_danmakuController?.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error("释放弹幕控制器失败", ex);
+                }
+
                 m_isDisposing = false;
             }
         }

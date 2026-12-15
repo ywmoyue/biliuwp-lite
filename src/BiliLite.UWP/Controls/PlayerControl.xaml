@@ -547,6 +547,10 @@
                     <Grid>
                         <danmaku:Danmaku x:Name="DanmuControl" />
                     </Grid>
+                    <Grid>
+                        <!--  DirectX 引擎的宿主：引擎自己会往里放一个铺满的 SwapChainPanel  -->
+                        <Grid x:Name="DanmakuDirectXHost" IsHitTestVisible="False" />
+                    </Grid>
                     <!--  字幕（必须置于弹幕层之上，否则会被弹幕层遮挡导致不显示）  -->
                     <Border
                         x:Name="BorderSubtitle"

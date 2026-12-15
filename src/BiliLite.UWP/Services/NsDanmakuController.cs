@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using Windows.Foundation;
@@ -33,7 +33,7 @@ namespace BiliLite.Services
             };
         }
 
-        public override void Init(UserControl danmakuElement)
+        public override void Init(FrameworkElement danmakuElement)
         {
             m_danmakuControl = danmakuElement as Danmaku;
         }
