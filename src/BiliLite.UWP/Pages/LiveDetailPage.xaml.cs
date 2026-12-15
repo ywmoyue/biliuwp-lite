@@ -299,6 +299,7 @@ namespace BiliLite.Pages
             await StopPlay();
             ShakaPlayer.Dispose();
             MpegtsPlayer.Dispose();
+            DisposeDanmakuController();
         }
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -326,8 +327,25 @@ namespace BiliLite.Pages
                 await StopPlay();
                 ShakaPlayer.Dispose();
                 MpegtsPlayer.Dispose();
+                DisposeDanmakuController();
             }
             base.OnNavigatingFrom(e);
+        }
+
+        /// <summary>
+        /// 释放弹幕控制器（DirectX 引擎持有渲染线程与 D3D 设备，必须显式释放）。
+        /// 两个清理入口（ClosedPage / OnNavigatingFrom）都会调用，控制器自身的 Dispose 是幂等的。
+        /// </summary>
+        private void DisposeDanmakuController()
+        {
+            try
+            {
+                m_danmakuController?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                logger.Error("释放弹幕控制器失败", ex);
+            }
         }
 
         #endregion
@@ -468,6 +486,8 @@ namespace BiliLite.Pages
                 //保持屏幕常亮
                 dispRequest.RequestActive();
                 SetMediaInfo();
+                // 重新下发仅音频状态：播放器页面重载后页面内状态会重置
+                _ = m_player.SetVideoEnable(!LiveSettingAudioOnly.IsOn);
             });
         }
 
@@ -630,6 +650,17 @@ namespace BiliLite.Pages
 
             // 低延迟模式
             LowDelayMode.IsOn = SettingService.GetValue<bool>(SettingConstants.Live.LOW_DELAY_MODE, SettingConstants.Live.DEFAULT_LOW_DELAY_MODE);
+
+            // 仅播放音频（直播为复用流，仅隐藏画面）
+            LiveSettingAudioOnly.IsOn = SettingService.GetValue<bool>(
+                SettingConstants.Live.LIVE_AUDIO_ONLY, SettingConstants.Live.DEFAULT_LIVE_AUDIO_ONLY);
+            m_realPlayInfo.AudioOnly = LiveSettingAudioOnly.IsOn;
+            LiveSettingAudioOnly.Toggled += async (e, args) =>
+            {
+                SettingService.SetValue<bool>(SettingConstants.Live.LIVE_AUDIO_ONLY, LiveSettingAudioOnly.IsOn);
+                m_realPlayInfo.AudioOnly = LiveSettingAudioOnly.IsOn;
+                await m_player.SetVideoEnable(!LiveSettingAudioOnly.IsOn);
+            };
         }
 
         private static List<RealPlayerType> BuildLiveFallbackChain(RealPlayerType preferred)

@@ -475,6 +475,10 @@
                                                                 x:Name="LiveSettingHardwareDecode"
                                                                 Margin="0,8,0,0"
                                                                 Header="开启硬解" />
+                                                            <ToggleSwitch
+                                                                x:Name="LiveSettingAudioOnly"
+                                                                Margin="0,8,0,0"
+                                                                Header="仅播放音频" />
                                                             <StackPanel Margin="0,8,0,0">
                                                                 <TextBlock Margin="0,4,0,0">播放器默认模式</TextBlock>
                                                                 <ComboBox

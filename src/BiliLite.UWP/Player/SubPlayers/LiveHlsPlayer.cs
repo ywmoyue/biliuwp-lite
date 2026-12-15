@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using FFmpegInteropX;
 using System.Threading.Tasks;
 using Windows.Media.Playback;
@@ -269,10 +269,24 @@ namespace BiliLite.Player
 
         public override async Task SetPosition(double value)
         {
+            value = NormalizeSeekPosition(value);
             if (m_mediaPlayer?.PlaybackSession != null)
             {
                 m_mediaPlayer.PlaybackSession.Position = TimeSpan.FromSeconds(value);
             }
+        }
+
+        /// <summary>
+        /// 直播是复用流，仅音频只隐藏画面，不能暂停（暂停会把声音一起停掉）。
+        /// </summary>
+        public override Task SetVideoEnable(bool enable)
+        {
+            if (m_playerElement != null)
+            {
+                m_playerElement.Visibility = enable ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            return Task.CompletedTask;
         }
     }
 }

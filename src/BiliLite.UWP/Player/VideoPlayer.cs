@@ -7,6 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Windows.Storage;
 using Windows.Storage.Streams;
+using Windows.Media;
+using Windows.Media.Core;
+using Windows.Media.Playback;
 using Microsoft.Extensions.DependencyInjection;
 using BiliLite.Extensions.Notifications;
 using BiliLite.Models.Common;
@@ -220,6 +223,12 @@ namespace BiliLite.Player
             await m_subPlayer.SetRate(m_rate);
             await m_subPlayer.Load();
 
+            // 仅音频设置随 RealPlayInfo 带下来，各引擎按自身能力应用（WebPlayer 已按仅音频负载加载）
+            if (m_realPlayInfo?.AudioOnly == true)
+            {
+                await m_subPlayer.SetVideoEnable(false);
+            }
+
             if (loadVersion != Volatile.Read(ref m_loadVersion))
             {
                 _logger.Info($"VideoPlayer.Load: stale after subplayer load, stop created player, subPlayer={m_subPlayer?.GetType().Name}, type={m_subPlayer?.Type}");
@@ -308,6 +317,10 @@ namespace BiliLite.Player
             {
                 return;
             }
+
+            // 会话层门面：进入子播放器前再夹一次，任何来源的越界值都不允许传到
+            // PlaybackSession.Position / TimelineController.Position / HTMLMediaElement.currentTime
+            value = PlayerSeek.Normalize(value, Duration);
 
             // 若用户在暂停态拖动进度，Seek 后应保持暂停，不自动播放。
             if (m_playerController?.PauseState?.IsPaused == true)
@@ -406,6 +419,9 @@ namespace BiliLite.Player
             Interlocked.Increment(ref m_loadVersion);
             UnLoadPlayerEvents(m_subPlayer);
             await m_subPlayer.Stop();
+            // 真正释放子播放器资源：WebPlayer 会在这里关掉 WebView2 实例（含 DevTools），
+            // 否则关闭页面后旧页面仍活着继续缓冲/解码。
+            (m_subPlayer as IDisposable)?.Dispose();
             EmitBufferingChanged(false, force: true);
             EmitBufferCacheChanged(0, force: true);
         }
@@ -1140,6 +1156,83 @@ namespace BiliLite.Player
                     break;
                 default:
                     break;
+            }
+        }
+
+        /// <summary>
+        /// 把 MediaSource 包成挂了系统媒体显示信息（标题/封面）的播放项。
+        /// MediaPlayer 自己维护的系统媒体会话读取的是播放项的显示属性，
+        /// 只设置 SystemMediaTransportControls.DisplayUpdater 会被它覆盖掉。
+        /// </summary>
+        internal static async Task<MediaPlaybackItem> CreateSystemMediaPlaybackItemAsync(MediaSource source, RealPlayInfo playInfo)
+        {
+            if (source == null)
+            {
+                return null;
+            }
+
+            var playbackItem = new MediaPlaybackItem(source);
+            return await ApplySystemMediaDisplayPropertiesAsync(playbackItem, playInfo);
+        }
+
+        /// <summary>
+        /// 给播放项挂上系统媒体控制显示信息（标题/封面）
+        /// </summary>
+        internal static async Task<MediaPlaybackItem> ApplySystemMediaDisplayPropertiesAsync(MediaPlaybackItem playbackItem, RealPlayInfo playInfo)
+        {
+            if (playbackItem == null || playInfo == null)
+            {
+                return playbackItem;
+            }
+
+            try
+            {
+                var displayProperties = playbackItem.GetDisplayProperties();
+                displayProperties.Type = MediaPlaybackType.Video;
+                if (!string.IsNullOrWhiteSpace(playInfo.Title))
+                {
+                    displayProperties.VideoProperties.Title = playInfo.Title;
+                }
+                displayProperties.Thumbnail = await CreateSystemMediaThumbnailAsync(playInfo.Cover);
+                playbackItem.ApplyDisplayProperties(displayProperties);
+                _logger.Info($"系统媒体显示信息已设置: title={playInfo.Title}, cover={playInfo.Cover}, hasThumbnail={displayProperties.Thumbnail != null}");
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn($"设置播放项系统媒体显示信息失败: cover={playInfo.Cover}", ex);
+            }
+
+            return playbackItem;
+        }
+
+        /// <summary>
+        /// 创建系统媒体控制用的封面引用，支持网络地址、协议相对地址（//开头）和本地文件路径
+        /// </summary>
+        internal static async Task<RandomAccessStreamReference> CreateSystemMediaThumbnailAsync(string cover)
+        {
+            if (string.IsNullOrWhiteSpace(cover))
+            {
+                return null;
+            }
+
+            try
+            {
+                if (cover.StartsWith("//"))
+                {
+                    cover = "https:" + cover;
+                }
+                if (cover.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                {
+                    return RandomAccessStreamReference.CreateFromUri(new Uri(cover));
+                }
+
+                var coverFile = await StorageFile.GetFileFromPathAsync(cover);
+                return RandomAccessStreamReference.CreateFromFile(coverFile);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn($"创建系统媒体封面失败: {cover}", ex);
+                return null;
             }
         }
     }

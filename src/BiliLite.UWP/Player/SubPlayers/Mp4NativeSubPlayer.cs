@@ -123,11 +123,13 @@ namespace BiliLite.Player.SubPlayers
                 var file = await StorageFile.GetFileFromPathAsync(m_url);
                 var basicProperties = await file.GetBasicPropertiesAsync();
                 _logger.Info($"Mp4Native.Load local source: path={file.Path}, type={file.FileType}, size={basicProperties.Size}");
-                m_mediaPlayer.Source = MediaSource.CreateFromStorageFile(file);
+                m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                    MediaSource.CreateFromStorageFile(file), m_realPlayInfo);
             }
             else
             {
-                m_mediaPlayer.Source = MediaSource.CreateFromUri(new Uri(m_url));
+                m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                    MediaSource.CreateFromUri(new Uri(m_url)), m_realPlayInfo);
             }
 
             _logger.Info($"Mp4Native.Load source assigned: isLocal={m_realPlayInfo?.IsLocal}, sourceNull={m_mediaPlayer.Source == null}");
@@ -191,6 +193,7 @@ namespace BiliLite.Player.SubPlayers
 
         public override async Task SetPosition(double value)
         {
+            value = NormalizeSeekPosition(value);
             if (m_mediaPlayer?.PlaybackSession != null)
             {
                 m_mediaPlayer.PlaybackSession.Position = TimeSpan.FromSeconds(value);
@@ -291,11 +294,8 @@ namespace BiliLite.Player.SubPlayers
         public override async Task SetVideoEnable(bool enable)
         {
             EnsurePlayerElement();
+            // 仅静音画面显示，不能暂停：音频与视频在同一个播放器里，暂停会把声音一起停掉
             m_playerElement.Visibility = enable ? Visibility.Visible : Visibility.Collapsed;
-            if (!enable)
-            {
-                m_mediaPlayer?.Pause();
-            }
         }
 
         public override async Task<byte[]> CaptureAsync()

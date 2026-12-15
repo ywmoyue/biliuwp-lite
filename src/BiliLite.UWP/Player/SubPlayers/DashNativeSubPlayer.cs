@@ -161,19 +161,22 @@ namespace BiliLite.Player.SubPlayers
                 var videoBasicProperties = await videoFile.GetBasicPropertiesAsync();
                 _logger.Info(
                     $"DashNative.Load local single source: videoPath={videoFile.Path}, videoType={videoFile.FileType}, videoSize={videoBasicProperties.Size}, audioUrl={SanitizeUrl(m_realPlayInfo.DashInfo.Audio?.Url)}");
-                m_mediaPlayer.Source = MediaSource.CreateFromStorageFile(videoFile);
+                m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                    MediaSource.CreateFromStorageFile(videoFile), m_realPlayInfo);
             }
             else
             {
                 var adaptiveMediaSource = await CreateAdaptiveMediaSource(m_realPlayInfo.DashInfo, m_realPlayInfo.UserAgent, m_realPlayInfo.Referer);
                 if (adaptiveMediaSource != null)
                 {
-                    m_mediaPlayer.Source = MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource);
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource), m_realPlayInfo);
                 }
                 else
                 {
                     _logger.Warn($"DashNative 自建 MPD 失败，回退直连视频流: url={SanitizeUrl(m_url)}");
-                    m_mediaPlayer.Source = MediaSource.CreateFromUri(new Uri(m_url));
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromUri(new Uri(m_url)), m_realPlayInfo);
                 }
             }
 
@@ -449,16 +452,46 @@ namespace BiliLite.Player.SubPlayers
 
         public override async Task SetPosition(double value)
         {
+            value = NormalizeSeekPosition(value);
             if (m_timelineController != null)
             {
-                m_timelineController.Position = TimeSpan.FromSeconds(value);
+                _logger.Debug($"DashNative.SetPosition(timeline): position={value:F3}, duration={Duration:F3}, " +
+                              $"state={m_timelineController.State}, clockRate={m_timelineController.ClockRate}");
+                try
+                {
+                    m_timelineController.Position = TimeSpan.FromSeconds(value);
+                }
+                catch (Exception ex)
+                {
+                    // 只记录再抛出：TimelineController.Position 仍然拒绝该值时就是这句 E_INVALIDARG
+                    _logger.Error($"DashNative.SetPosition(timeline) 失败: position={value:F3}, duration={Duration:F3}, " +
+                                  $"HResult=0x{ex.HResult:X8}, {ex.Message}", ex);
+                    throw;
+                }
+
                 return;
             }
 
             if (m_mediaPlayer?.PlaybackSession != null)
             {
-                m_mediaPlayer.PlaybackSession.Position = TimeSpan.FromSeconds(value);
+                _logger.Debug($"DashNative.SetPosition(session): position={value:F3}, duration={Duration:F3}, " +
+                              $"state={m_mediaPlayer.PlaybackSession.PlaybackState}, canSeek={m_mediaPlayer.PlaybackSession.CanSeek}");
+                try
+                {
+                    m_mediaPlayer.PlaybackSession.Position = TimeSpan.FromSeconds(value);
+                }
+                catch (Exception ex)
+                {
+                    // 定位用：只记录再抛出，PlaybackSession.Position 越界时就是这句 E_INVALIDARG
+                    _logger.Error($"DashNative.SetPosition(session) 失败: position={value:F3}, duration={Duration:F3}, " +
+                                  $"HResult=0x{ex.HResult:X8}, {ex.Message}", ex);
+                    throw;
+                }
+
+                return;
             }
+
+            _logger.Warn($"DashNative.SetPosition: 播放器未就绪，忽略 position={value:F3}");
         }
 
         private async Task StopCore(bool detachElement = true)
@@ -668,16 +701,24 @@ namespace BiliLite.Player.SubPlayers
             {
                 EnsurePlayerElement();
                 m_playerElement.Visibility = enable ? Visibility.Visible : Visibility.Collapsed;
-                if (!enable)
+                if (enable)
                 {
-                    if (m_timelineController != null)
+                    // 恢复画面：重新挂回 timeline，由控制器统一驱动音画
+                    if (m_mediaPlayer != null && m_timelineController != null
+                        && !ReferenceEquals(m_mediaPlayer.TimelineController, m_timelineController))
                     {
-                        m_timelineController.Pause();
+                        m_mediaPlayer.TimelineController = m_timelineController;
                     }
-                    else
-                    {
-                        m_mediaPlayer?.Pause();
-                    }
+                    return;
+                }
+
+                // 音视频是两条独立 MediaPlayer，由同一个 timeline 控制器驱动。
+                // 仅音频时只停视频那一路：先解绑 timeline 再暂停，音频与 timeline 继续推进。
+                if (m_mediaPlayer != null && m_timelineController != null
+                    && ReferenceEquals(m_mediaPlayer.TimelineController, m_timelineController))
+                {
+                    m_mediaPlayer.TimelineController = null;
+                    m_mediaPlayer.Pause();
                 }
             });
         }
@@ -814,7 +855,8 @@ namespace BiliLite.Player.SubPlayers
 
             if (isVideoLocal)
             {
-                m_mediaPlayer.Source = MediaSource.CreateFromStorageFile(videoFile);
+                m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                    MediaSource.CreateFromStorageFile(videoFile), m_realPlayInfo);
                 _logger.Info($"DashNative.Load dual video source: local file path={videoFile.Path}, type={videoFile.FileType}");
             }
             else
@@ -824,7 +866,8 @@ namespace BiliLite.Player.SubPlayers
                 var adaptiveMediaSource = await CreateAdaptiveMediaSource(videoOnlyDashInfo, m_realPlayInfo.UserAgent, m_realPlayInfo.Referer);
                 if (adaptiveMediaSource != null)
                 {
-                    m_mediaPlayer.Source = MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource);
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource), m_realPlayInfo);
                     _logger.Info(
                         $"DashNative.Load dual video source: adaptive source created, videoUrl={SanitizeUrl(videoUrl)}, hasUserAgent={!string.IsNullOrWhiteSpace(m_realPlayInfo?.UserAgent)}, hasReferer={!string.IsNullOrWhiteSpace(m_realPlayInfo?.Referer)}");
                 }
@@ -832,11 +875,13 @@ namespace BiliLite.Player.SubPlayers
                 {
                     _logger.Warn(
                         $"DashNative.Load dual video source: adaptive source failed, fallback CreateFromUri, videoUrl={SanitizeUrl(videoUrl)}");
-                    m_mediaPlayer.Source = MediaSource.CreateFromUri(new Uri(videoUrl));
+                    m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                        MediaSource.CreateFromUri(new Uri(videoUrl)), m_realPlayInfo);
                 }
             }
 
-            m_audioPlayer.Source = MediaSource.CreateFromStorageFile(audioFile);
+            m_audioPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
+                MediaSource.CreateFromStorageFile(audioFile), m_realPlayInfo);
 
             Volume = m_volume;
             IsMuted = m_isMuted;

@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using BiliLite.Models.Common;
 using BiliLite.Models.Common.Rank;
 using BiliLite.ViewModels.Common;
@@ -26,6 +27,10 @@ namespace BiliLite.ViewModels.Rank
         [DoNotNotify]
         public RankRegionType Type { get; set; }
 
-        public List<RankItemModel> Items { get; set; }
+        /// <summary>
+        /// 该分区的榜单。用 ObservableCollection 而不是 List：拉黑 UP 主后要从列表里移除卡片，
+        /// List 的增删不会通知 UI（x:Bind OneWay），只有集合变更才会即时刷新。
+        /// </summary>
+        public ObservableCollection<RankItemModel> Items { get; set; }
     }
 }

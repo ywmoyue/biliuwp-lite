@@ -9,6 +9,8 @@ namespace BiliLite.Services
 {
     public class GrpcService
     {
+        private static readonly ILogger _logger = GlobalLogger.FromCurrentType();
+
         public async Task<SearchArchiveReply> SearchSpaceArchive(string mid, int page = 1, int pageSize = 30, string keyword = "")
         {
             var message = new SearchArchiveReq()
@@ -57,9 +59,12 @@ namespace BiliLite.Services
                 SettingService.Account.GetLoginAppKeySecret().Appkey);
 
             var result = await GrpcRequest.Instance.SendMessage("https://grpc.biliapi.net:443/bilibili.app.dynamic.v2.Dynamic/DynAll", message, requestUserInfo);
+            var offsetState = string.IsNullOrEmpty(offset) ? "空" : "有";
+            _logger.Info($"DynAll请求 page={page} offset={offsetState} {result.Diag()}");
             if (result.status)
             {
                 var reply = DynAllReply.Parser.ParseFrom(result.results);
+                _logger.Info($"DynAll解析成功 卡片数={reply.DynamicList?.List?.Count ?? 0} hasMore={reply.DynamicList?.HasMore ?? false}");
                 return reply;
             }
             else
@@ -139,9 +144,12 @@ namespace BiliLite.Services
                 SettingService.Account.GetLoginAppKeySecret().Appkey);
 
             var result = await GrpcRequest.Instance.SendMessage("https://grpc.biliapi.net:443/bilibili.app.dynamic.v2.Dynamic/DynVideo", message, requestUserInfo);
+            var offsetState = string.IsNullOrEmpty(historyOffset) ? "空" : "有";
+            _logger.Info($"DynVideo请求 page={page} offset={offsetState} {result.Diag()}");
             if (result.status)
             {
                 var reply = DynVideoReply.Parser.ParseFrom(result.results);
+                _logger.Info($"DynVideo解析成功 卡片数={reply.DynamicList?.List?.Count ?? 0} hasMore={reply.DynamicList?.HasMore ?? false}");
                 return reply;
             }
             else

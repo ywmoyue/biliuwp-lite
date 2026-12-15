@@ -20,4 +20,8 @@ public static class ShakaPlayerEventLists
     public const string STATS = "stats";
 
     public const string CAPTURE_IMAGE_DATA = "captureImageData";
+
+    public const string ERROR = "error";
+
+    public const string CONSOLE_LOG = "consoleLog";
 }

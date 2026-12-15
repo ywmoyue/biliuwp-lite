@@ -1,13 +1,15 @@
-﻿using System.Collections;
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using Windows.UI;
+using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using BiliLite.Models.Common.Danmaku;
 using BiliLite.ViewModels.Video;
 
 namespace BiliLite.Services.Interfaces
 {
-    public abstract class IDanmakuController
+    public abstract class IDanmakuController : IDisposable
     {
         public DanmakuViewModel DanmakuViewModel { get; protected set; }
 
@@ -19,9 +21,18 @@ namespace BiliLite.Services.Interfaces
         }
 
         /// <summary>
+        /// 释放控制器占用的资源。
+        /// DirectX 引擎持有渲染线程与 D3D 设备，必须由宿主页面（PlayerControl / LiveDetailPage）显式调用；
+        /// 另外两个引擎没有额外资源，基类给空实现，保证行为不变。实现方需要保证幂等。
+        /// </summary>
+        public virtual void Dispose()
+        {
+        }
+
+        /// <summary>
         /// 初始化
         /// </summary>
-        public abstract void Init(UserControl danmakuElement);
+        public abstract void Init(FrameworkElement danmakuElement);
 
         /// <summary>
         /// 清空

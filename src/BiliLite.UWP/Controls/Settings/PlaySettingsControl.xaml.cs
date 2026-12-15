@@ -501,7 +501,7 @@ namespace BiliLite.Controls.Settings
                 };
             };
 
-            //WebPlayer音视频进度同步阈值2
+            //WebPlayer 音视频进度同步阈值2
             NumberBoxWebPlayerAVPositionSyncThreshold2.Value = SettingService.GetValue(
                 SettingConstants.Player.WEB_PLAYER_AV_POSITION_SYNC_THRESHOLD_2,
                 SettingConstants.Player.DEFAULT_WEB_PLAYER_AV_POSITION_SYNC_THRESHOLD_2);
@@ -511,6 +511,32 @@ namespace BiliLite.Controls.Settings
                 {
                     SettingService.SetValue(SettingConstants.Player.WEB_PLAYER_AV_POSITION_SYNC_THRESHOLD_2,
                         NumberBoxWebPlayerAVPositionSyncThreshold2.Value);
+                };
+            };
+
+            //WebPlayer Dash(MPD) 模式
+            SwitchEnableWebPlayerDashMode.IsOn = SettingService.GetValue(
+                SettingConstants.Player.WEB_PLAYER_DASH_MODE,
+                SettingConstants.Player.DEFAULT_WEB_PLAYER_DASH_MODE);
+            SwitchEnableWebPlayerDashMode.Loaded += (_, _) =>
+            {
+                SwitchEnableWebPlayerDashMode.Toggled += (_, _) =>
+                {
+                    SettingService.SetValue(SettingConstants.Player.WEB_PLAYER_DASH_MODE,
+                        SwitchEnableWebPlayerDashMode.IsOn);
+                };
+            };
+
+            //WebView 日志转发
+            SwitchEnableWebPlayerLogForward.IsOn = SettingService.GetValue(
+                SettingConstants.Player.WEB_PLAYER_FORWARD_CONSOLE_LOG,
+                SettingConstants.Player.DEFAULT_WEB_PLAYER_FORWARD_CONSOLE_LOG);
+            SwitchEnableWebPlayerLogForward.Loaded += (_, _) =>
+            {
+                SwitchEnableWebPlayerLogForward.Toggled += (_, _) =>
+                {
+                    SettingService.SetValue(SettingConstants.Player.WEB_PLAYER_FORWARD_CONSOLE_LOG,
+                        SwitchEnableWebPlayerLogForward.IsOn);
                 };
             };
 
@@ -661,14 +687,6 @@ namespace BiliLite.Controls.Settings
         private void BtnSaveWebView2EnvironmentVariables_OnClick(object sender, RoutedEventArgs e)
         {
             var environmentVariables = TxtWebView2EnvironmentVariables.Text;
-            // 留空视为使用默认值，避免 WebView2 拿到空的环境变量
-            if (string.IsNullOrWhiteSpace(environmentVariables))
-            {
-                environmentVariables =
-                    SettingConstants.Player.DEFAULT_WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES;
-                TxtWebView2EnvironmentVariables.Text = environmentVariables;
-            }
-
             SettingService.SetValue(
                 SettingConstants.Player.WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES,
                 environmentVariables);

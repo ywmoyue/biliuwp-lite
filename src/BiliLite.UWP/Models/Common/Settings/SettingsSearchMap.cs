@@ -40,6 +40,7 @@ namespace BiliLite.Models.Common.Settings
             { "评论页文字折叠长度", "UISettings:swEnableCommentShrink:SEComment" },
             { "展示评论热门回复", "UISettings:swShowHotReplies:SEComment" },
             { "直播页关闭推荐直播", "UISettings:SELiveStyle" },
+            { "直播页隐身进房", "UISettings:SwitchLiveStealthEnter:SELiveStyle" },
             { "视频页", "UISettings:SEVideoStyle" },
             { "视频页启用分隔栏", "UISettings:swRightWidthChangeable:SEVideoStyle" },
             { "视频信息总宽度", "UISettings:numRightWidth:SEVideoStyle" },
@@ -61,6 +62,8 @@ namespace BiliLite.Models.Common.Settings
             { "启用开发模式", "PlaySettings:SwitchEnableWebPlayerDevMode:SEPlayerType" },
             { "WebPlayer 音视频进度同步阈值1", "PlaySettings:NumberBoxWebPlayerAVPositionSyncThreshold1:SEPlayerType" },
             { "WebPlayer 音视频进度同步阈值2", "PlaySettings:NumberBoxWebPlayerAVPositionSyncThreshold2:SEPlayerType" },
+            { "WebPlayer Dash模式", "PlaySettings:SwitchEnableWebPlayerDashMode:SEPlayerType" },
+            { "转发 WebView 日志", "PlaySettings:SwitchEnableWebPlayerLogForward:SEPlayerType" },
             { "多线程下载", "PlaySettings:SwitchMultiThreadDownload" },
             { "多线程下载线程数", "PlaySettings:ComboBoxMultiThreadDownloadThreads:SEMultiThreadDownload" },
             { "多线程下载节点", "PlaySettings:ComboBoxMultiThreadDownloadCdnMode:SEMultiThreadDownload" },
@@ -114,6 +117,8 @@ namespace BiliLite.Models.Common.Settings
 
             // Video Danmaku Settings
             { "弹幕引擎", "VideoDanmakuSettings:cbDanmakuEngine" },
+            { "DirectX 弹幕引擎", "VideoDanmakuSettings:cbDanmakuEngine" },
+            { "寒霜弹幕使(DirectX)", "VideoDanmakuSettings:cbDanmakuEngine" },
             { "默认弹幕状态", "VideoDanmakuSettings:DanmuSettingState" },
             { "弹幕顶部距离", "VideoDanmakuSettings:numDanmakuTopMargin" },
             { "弹幕每秒最大数量", "VideoDanmakuSettings:numDanmakuMaxNum" },
@@ -144,7 +149,6 @@ namespace BiliLite.Models.Common.Settings
             { "保护日志中敏感信息", "DevSettings:swProtectLogInfo" },
             { "自动清理日志文件", "DevSettings:swAutoClearLogFile" },
             { "自动清理几天前的日志", "DevSettings:numAutoClearLogDay" },
-            { "优先使用 Grpc 请求动态", "DevSettings:swFirstGrpcRequestDynamic" },
             { "发起请求时使用的 Build 值", "DevSettings:RequestBuildTextBox" },
             { "更新 JSON 请求地址", "DevSettings:updateJsonAddress" },
 
