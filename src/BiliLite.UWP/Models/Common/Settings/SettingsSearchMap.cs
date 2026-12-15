@@ -116,6 +116,8 @@ namespace BiliLite.Models.Common.Settings
 
             // Video Danmaku Settings
             { "弹幕引擎", "VideoDanmakuSettings:cbDanmakuEngine" },
+            { "DirectX 弹幕引擎", "VideoDanmakuSettings:cbDanmakuEngine" },
+            { "寒霜弹幕使(DirectX)", "VideoDanmakuSettings:cbDanmakuEngine" },
             { "默认弹幕状态", "VideoDanmakuSettings:DanmuSettingState" },
             { "弹幕顶部距离", "VideoDanmakuSettings:numDanmakuTopMargin" },
             { "弹幕每秒最大数量", "VideoDanmakuSettings:numDanmakuMaxNum" },

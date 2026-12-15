@@ -1,4 +1,4 @@
-﻿namespace BiliLite.Models.Common
+namespace BiliLite.Models.Common
 {
     public enum LogType
     {
@@ -216,6 +216,11 @@
     {
         NSDanmaku = 0,
         FrostDanmakuMaster = 1,
+
+        /// <summary>
+        /// 本仓库外的 danmaku-kernal 里实现的 DirectX 弹幕引擎
+        /// </summary>
+        DirectX = 2,
     }
 
     public enum PlayUrlCodecMode

@@ -299,6 +299,7 @@ namespace BiliLite.Pages
             await StopPlay();
             ShakaPlayer.Dispose();
             MpegtsPlayer.Dispose();
+            DisposeDanmakuController();
         }
 
         protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -326,8 +327,25 @@ namespace BiliLite.Pages
                 await StopPlay();
                 ShakaPlayer.Dispose();
                 MpegtsPlayer.Dispose();
+                DisposeDanmakuController();
             }
             base.OnNavigatingFrom(e);
+        }
+
+        /// <summary>
+        /// 释放弹幕控制器（DirectX 引擎持有渲染线程与 D3D 设备，必须显式释放）。
+        /// 两个清理入口（ClosedPage / OnNavigatingFrom）都会调用，控制器自身的 Dispose 是幂等的。
+        /// </summary>
+        private void DisposeDanmakuController()
+        {
+            try
+            {
+                m_danmakuController?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                logger.Error("释放弹幕控制器失败", ex);
+            }
         }
 
         #endregion

@@ -1,4 +1,4 @@
-﻿<UserControl
+<UserControl
     x:Class="BiliLite.Controls.PlayerControl"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -555,6 +555,10 @@
                     </Grid>
                     <Grid>
                         <canvas:CanvasAnimatedControl x:Name="DanmakuCanvas" />
+                    </Grid>
+                    <Grid>
+                        <!--  DirectX 引擎的宿主：引擎自己会往里放一个铺满的 SwapChainPanel  -->
+                        <Grid x:Name="DanmakuDirectXHost" IsHitTestVisible="False" />
                     </Grid>
                     <!--  亮度  -->
                     <Grid
