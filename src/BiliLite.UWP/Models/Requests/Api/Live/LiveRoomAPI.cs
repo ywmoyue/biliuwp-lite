@@ -503,6 +503,7 @@ namespace BiliLite.Models.Requests.Api.Live
                 method = HttpMethods.Get,
                 baseUrl = $"https://api.live.bilibili.com/xlive/web-room/v1/dM/gethistory",
                 parameter = $"roomid={roomId}",
+                need_cookie = true,
             };
 
             api.parameter = await ApiHelper.GetWbiSign(api.parameter);
