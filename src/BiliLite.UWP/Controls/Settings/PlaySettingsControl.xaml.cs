@@ -687,14 +687,6 @@ namespace BiliLite.Controls.Settings
         private void BtnSaveWebView2EnvironmentVariables_OnClick(object sender, RoutedEventArgs e)
         {
             var environmentVariables = TxtWebView2EnvironmentVariables.Text;
-            // 留空视为使用默认值，避免 WebView2 拿到空的环境变量
-            if (string.IsNullOrWhiteSpace(environmentVariables))
-            {
-                environmentVariables =
-                    SettingConstants.Player.DEFAULT_WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES;
-                TxtWebView2EnvironmentVariables.Text = environmentVariables;
-            }
-
             SettingService.SetValue(
                 SettingConstants.Player.WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES,
                 environmentVariables);

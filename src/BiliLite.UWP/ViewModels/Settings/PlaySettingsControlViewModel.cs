@@ -32,12 +32,6 @@ namespace BiliLite.ViewModels.Settings
             WebView2EnvironmentVariables = SettingService
                 .GetValue(SettingConstants.Player.WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES,
                     SettingConstants.Player.DEFAULT_WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES);
-            // 留空时按默认值处理，与播放器中实际生效的环境变量保持一致
-            if (string.IsNullOrWhiteSpace(WebView2EnvironmentVariables))
-            {
-                WebView2EnvironmentVariables =
-                    SettingConstants.Player.DEFAULT_WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES;
-            }
         }
 
         public List<CDNServerItemViewModel> CDNServers { get; set; }
