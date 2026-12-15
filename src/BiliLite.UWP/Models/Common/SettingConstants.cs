@@ -911,6 +911,18 @@ namespace BiliLite.Models.Common
             /// </summary>
             [SettingKey(typeof(string))]
             public const string DANMAKU_FONT_FAMILY = "VideoDanmuFontFamily";
+
+            /// <summary>
+            /// 隐身进房：不向服务端上报自己的进房身份，仍使用登录 Cookie 读取历史弹幕
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string STEALTH_ENTER = "LiveStealthEnter";
+
+            /// <summary>
+            /// 隐身进房默认值
+            /// </summary>
+            [SettingDefaultValue]
+            public const bool DEFAULT_STEALTH_ENTER = false;
         }
 
         public class Player

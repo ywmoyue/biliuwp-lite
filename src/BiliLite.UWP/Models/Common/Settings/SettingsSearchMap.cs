@@ -40,6 +40,7 @@ namespace BiliLite.Models.Common.Settings
             { "评论页文字折叠长度", "UISettings:swEnableCommentShrink:SEComment" },
             { "展示评论热门回复", "UISettings:swShowHotReplies:SEComment" },
             { "直播页关闭推荐直播", "UISettings:SELiveStyle" },
+            { "直播页隐身进房", "UISettings:SwitchLiveStealthEnter:SELiveStyle" },
             { "视频页", "UISettings:SEVideoStyle" },
             { "视频页启用分隔栏", "UISettings:swRightWidthChangeable:SEVideoStyle" },
             { "视频信息总宽度", "UISettings:numRightWidth:SEVideoStyle" },

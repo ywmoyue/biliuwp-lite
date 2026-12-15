@@ -413,12 +413,17 @@ namespace BiliLite.ViewModels.Live
             }
         }
 
+        private static bool IsStealthEnterEnabled()
+        {
+            return SettingService.GetValue(SettingConstants.Live.STEALTH_ENTER, SettingConstants.Live.DEFAULT_STEALTH_ENTER);
+        }
+
         private async Task ReceiveMessage(int roomId, bool webMethod = true)
         {
             try
             {
                 long uid = 0;
-                if (SettingService.Account.Logined)
+                if (SettingService.Account.Logined && !IsStealthEnterEnabled())
                 {
                     uid = SettingService.Account.UserID;
                 }
@@ -892,7 +897,7 @@ namespace BiliLite.ViewModels.Live
         {
             try
             {
-                if (SettingService.Account.Logined)
+                if (SettingService.Account.Logined && !IsStealthEnterEnabled())
                 {
                     await m_liveRoomApi.RoomEntryAction(RoomID).Request();
                 }
