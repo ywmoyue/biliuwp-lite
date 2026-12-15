@@ -635,6 +635,14 @@
                         Margin="0,-5,-88,-5"
                         Style="{StaticResource DefaultToggleSwitchStyle}" />
                 </controls:SettingsCard>
+                <controls:SettingsCard
+                    Description="以游客身份进房，不显示自己的进房提示和观众榜单；历史弹幕仍按登录状态加载"
+                    Header="隐身进房">
+                    <ToggleSwitch
+                        x:Name="SwitchLiveStealthEnter"
+                        Margin="0,-5,-88,-5"
+                        Style="{StaticResource DefaultToggleSwitchStyle}" />
+                </controls:SettingsCard>
             </controls:SettingsExpander.Items>
         </controls:SettingsExpander>
 

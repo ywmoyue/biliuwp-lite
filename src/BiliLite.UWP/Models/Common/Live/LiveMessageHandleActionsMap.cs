@@ -126,6 +126,12 @@ namespace BiliLite.Models.Common.Live
         private void InteractWord(LiveRoomViewModel viewModel, object message)
         {
             var info = message as InteractWordModel;
+            if (SettingService.Account.Logined
+                && SettingService.GetValue(SettingConstants.Live.STEALTH_ENTER, SettingConstants.Live.DEFAULT_STEALTH_ENTER)
+                && info.UserID == SettingService.Account.UserID.ToString())
+            {
+                return;
+            }
             if (!viewModel.ReceiveWelcomeMsg) return;
             var msg = new DanmuMsgModel()
             {
