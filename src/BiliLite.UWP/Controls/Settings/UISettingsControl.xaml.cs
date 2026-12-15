@@ -151,6 +151,16 @@ namespace BiliLite.Controls.Settings
                 };
             };
 
+            // 直播页隐身进房
+            SwitchLiveStealthEnter.IsOn = SettingService.GetValue(SettingConstants.Live.STEALTH_ENTER, SettingConstants.Live.DEFAULT_STEALTH_ENTER);
+            SwitchLiveStealthEnter.Loaded += (sender, e) =>
+            {
+                SwitchLiveStealthEnter.Toggled += (obj, args) =>
+                {
+                    SettingService.SetValue(SettingConstants.Live.STEALTH_ENTER, SwitchLiveStealthEnter.IsOn);
+                };
+            };
+
             //右侧详情宽度
             numRightWidth.Value = SettingService.GetValue<double>(SettingConstants.UI.RIGHT_DETAIL_WIDTH, 320);
             numRightWidth.Loaded += new RoutedEventHandler((sender, e) =>

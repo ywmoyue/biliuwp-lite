@@ -880,6 +880,15 @@ namespace BiliLite.Models.Common
             public const bool DEFAULT_LOW_DELAY_MODE = false;
 
             /// <summary>
+            /// 直播仅播放音频（不显示画面）
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string LIVE_AUDIO_ONLY = "LiveAudioOnly";
+
+            [SettingDefaultValue]
+            public const bool DEFAULT_LIVE_AUDIO_ONLY = false;
+
+            /// <summary>
             /// 显示底部礼物栏
             /// </summary>
             [SettingKey(typeof(bool))]
@@ -896,6 +905,18 @@ namespace BiliLite.Models.Common
             /// </summary>
             [SettingKey(typeof(string))]
             public const string DANMAKU_FONT_FAMILY = "VideoDanmuFontFamily";
+
+            /// <summary>
+            /// 隐身进房：不向服务端上报自己的进房身份，仍使用登录 Cookie 读取历史弹幕
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string STEALTH_ENTER = "LiveStealthEnter";
+
+            /// <summary>
+            /// 隐身进房默认值
+            /// </summary>
+            [SettingDefaultValue]
+            public const bool DEFAULT_STEALTH_ENTER = false;
         }
 
         public class Player
@@ -1344,6 +1365,19 @@ namespace BiliLite.Models.Common
             public const string HIGH_RATE_PLAY_SPEED = "HighRatePlaySpeed";
 
             /// <summary>
+            /// 播放器左右滑动调进度：整条进度条宽度对应的秒数。
+            /// 0（默认）表示按视频长度自适应，见 PlayerSeek.ResolveSwipeSecondsPerWidth。
+            /// </summary>
+            [SettingKey(typeof(double))]
+            public const string PROGRESS_SWIPE_SECONDS_PER_WIDTH = "ProgressSwipeSecondsPerWidth";
+
+            /// <summary>
+            /// 滑动调进度灵敏度默认值：0 = 按视频长度自适应（时长/4，夹在 30~120 秒）
+            /// </summary>
+            [SettingDefaultValue]
+            public const double DEFAULT_PROGRESS_SWIPE_SECONDS_PER_WIDTH = 0d;
+
+            /// <summary>
             /// 倍速播放速度默认选项
             /// </summary>
             [SettingDefaultValue]
@@ -1490,6 +1524,33 @@ namespace BiliLite.Models.Common
 
             [SettingDefaultValue]
             public const double DEFAULT_WEB_PLAYER_AV_POSITION_SYNC_THRESHOLD_2 = 0.6d;
+
+            /// <summary>
+            /// WebPlayer 使用 DASH(MPD) 模式播放：单个播放器加载生成的 MPD，音画同步交由 shaka 处理
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string WEB_PLAYER_DASH_MODE = "WebPlayerDashMode";
+
+            [SettingDefaultValue]
+            public const bool DEFAULT_WEB_PLAYER_DASH_MODE = false;
+
+            /// <summary>
+            /// 仅播放音频（点播）
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string AUDIO_ONLY = "PlayerAudioOnly";
+
+            [SettingDefaultValue]
+            public const bool DEFAULT_AUDIO_ONLY = false;
+
+            /// <summary>
+            /// 把 WebView（播放器页面）的 console 日志与未捕获异常转发到应用日志
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string WEB_PLAYER_FORWARD_CONSOLE_LOG = "WebPlayerForwardConsoleLog";
+
+            [SettingDefaultValue]
+            public const bool DEFAULT_WEB_PLAYER_FORWARD_CONSOLE_LOG = false;
 
             /// <summary>
             /// 重试关闭播放器
@@ -1807,11 +1868,6 @@ namespace BiliLite.Models.Common
             /// 忽略版本
             /// </summary>
             public const string IGNORE_VERSION = "ignoreVersion";
-
-            /// <summary>
-            /// 优先使用 Grpc 请求动态
-            /// </summary>
-            public const string FIRST_GRPC_REQUEST_DYNAMIC = "FirstGrpcRequestDynamic";
 
             /// <summary>
             /// 更新 Json 请求地址

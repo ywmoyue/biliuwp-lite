@@ -84,42 +84,6 @@ namespace BiliLite.Models.Requests.Api.User
 
             return api;
         }
-        public ApiModel HistoryDynamic(string dynamic_id, UserDynamicType type)
-        {
-            var typeList = "";
-            switch (type)
-            {
-
-                case UserDynamicType.Season:
-                    typeList = "512,4097,4098,4099,4100,4101";
-                    break;
-                case UserDynamicType.Video:
-                    typeList = "8";
-                    break;
-                case UserDynamicType.Article:
-                    typeList = "64";
-                    break;
-                default:
-                    typeList = "268435455";
-                    //typeList = "268435455";
-                    break;
-            }
-
-            var api = new ApiModel()
-            {
-                method = HttpMethods.Get,
-                baseUrl = $"https://api.vc.bilibili.com/dynamic_svr/v1/dynamic_svr/dynamic_history",
-                parameter = $"offset_dynamic_id={dynamic_id}&type_list={Uri.EscapeDataString(typeList)}&uid={SettingService.Account.UserID}"
-            };//使用Web的API
-            if (SettingService.Account.Logined)
-            {
-                api.parameter += "&";
-                api.parameter += ApiHelper.MustParameter(AppKey, true);
-            }
-            api.parameter += ApiHelper.GetSign(api.parameter, AppKey);
-            return api;
-        }
-
         public ApiModel SpaceHistory(string mid, string dynamic_id = "")
         {
             var api = new ApiModel()

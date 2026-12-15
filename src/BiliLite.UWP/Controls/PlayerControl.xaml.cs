@@ -30,6 +30,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -58,6 +59,7 @@ namespace BiliLite.Controls
     public sealed partial class PlayerControl : UserControl, IDisposable
     {
         private static readonly ILogger _logger = GlobalLogger.FromCurrentType();
+        private readonly DanmakuEngineType m_danmakuEngine;
         private readonly bool m_useNsDanmaku = true;
         private readonly IDanmakuController m_danmakuController;
         private readonly VideoDanmakuSettingsControlViewModel m_danmakuSettingsControlViewModel;
@@ -299,17 +301,23 @@ namespace BiliLite.Controls
             m_qualitySliderTooltipConverter = new QualitySliderTooltipConverter();
             m_playSpeedSliderTooltipConverter = new PlaySpeedSliderTooltipConverter(m_playSpeedMenuService);
 
-            m_useNsDanmaku = (DanmakuEngineType)SettingService.GetValue(SettingConstants.VideoDanmaku.DANMAKU_ENGINE,
-                (int)SettingConstants.VideoDanmaku.DEFAULT_DANMAKU_ENGINE) == DanmakuEngineType.NSDanmaku;
-            if (m_useNsDanmaku)
+            m_danmakuEngine = (DanmakuEngineType)SettingService.GetValue(SettingConstants.VideoDanmaku.DANMAKU_ENGINE,
+                (int)SettingConstants.VideoDanmaku.DEFAULT_DANMAKU_ENGINE);
+            m_useNsDanmaku = m_danmakuEngine == DanmakuEngineType.NSDanmaku;
+            switch (m_danmakuEngine)
             {
-                m_danmakuController = App.ServiceProvider.GetRequiredService<NsDanmakuController>();
-                m_danmakuController.Init(DanmuControl);
-            }
-            else
-            {
-                m_danmakuController = App.ServiceProvider.GetRequiredService<FrostMasterDanmakuController>();
-                m_danmakuController.Init(DanmakuCanvas);
+                case DanmakuEngineType.DirectX:
+                    m_danmakuController = App.ServiceProvider.GetRequiredService<DirectXDanmakuController>();
+                    m_danmakuController.Init(DanmakuDirectXHost);
+                    break;
+                case DanmakuEngineType.FrostDanmakuMaster:
+                    m_danmakuController = App.ServiceProvider.GetRequiredService<FrostMasterDanmakuController>();
+                    m_danmakuController.Init(DanmakuCanvas);
+                    break;
+                default:
+                    m_danmakuController = App.ServiceProvider.GetRequiredService<NsDanmakuController>();
+                    m_danmakuController.Init(DanmuControl);
+                    break;
             }
 
             if ((PlayerToolBarStyleTypes)SettingService.GetValue(SettingConstants.Player.PLAYER_TOOL_BAR_STYLE_TYPE,
@@ -433,10 +441,7 @@ namespace BiliLite.Controls
             _systemMediaTransportControls.IsPauseEnabled = true;
             if (CurrentPlayItem != null)
             {
-                SystemMediaTransportControlsDisplayUpdater updater = _systemMediaTransportControls.DisplayUpdater;
-                updater.Type = MediaPlaybackType.Video;
-                updater.VideoProperties.Title = CurrentPlayItem.title;
-                updater.Update();
+                await UpdateSystemMediaTransportControlsDisplay();
             }
 
             _systemMediaTransportControls.ButtonPressed += _systemMediaTransportControls_ButtonPressed;
@@ -464,6 +469,27 @@ namespace BiliLite.Controls
                     break;
                 default:
                     break;
+            }
+        }
+
+        /// <summary>
+        /// 更新系统媒体控制（音量浮层）显示的信息，包括封面
+        /// </summary>
+        private async Task UpdateSystemMediaTransportControlsDisplay()
+        {
+            if (_systemMediaTransportControls == null || CurrentPlayItem == null) return;
+
+            try
+            {
+                var updater = _systemMediaTransportControls.DisplayUpdater;
+                updater.Type = MediaPlaybackType.Video;
+                updater.VideoProperties.Title = CurrentPlayItem.title;
+                updater.Thumbnail = await VideoPlayer.CreateSystemMediaThumbnailAsync(CurrentPlayItem.cover);
+                updater.Update();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("更新系统媒体信息失败", ex);
             }
         }
 
@@ -777,11 +803,35 @@ namespace BiliLite.Controls
                     PlayerSettingABPlaySetPointB.Content = "设置B点";
                 }
             });
-            //仅播放音频
+            //仅播放音频（持久化保存，新视频起播时由 RealPlayInfo.AudioOnly 带到播放器）
+            SwitchVideoEnable.IsOn = SettingService.GetValue(SettingConstants.Player.AUDIO_ONLY,
+                SettingConstants.Player.DEFAULT_AUDIO_ONLY);
             SwitchVideoEnable.Toggled += (e, args) =>
             {
+                SettingService.SetValue(SettingConstants.Player.AUDIO_ONLY, SwitchVideoEnable.IsOn);
+                UpdateAudioOnlyIndicator();
                 _ = m_videoPlayer.SetVideoEnable(!SwitchVideoEnable.IsOn);
             };
+            UpdateAudioOnlyIndicator();
+        }
+
+        /// <summary>
+        /// 仅音频模式下在画面左下角显示提示按钮（提示当前状态 + 点击恢复画面）
+        /// </summary>
+        private void UpdateAudioOnlyIndicator()
+        {
+            if (BottomBtnAudioOnly == null)
+            {
+                return;
+            }
+
+            BottomBtnAudioOnly.Visibility = SwitchVideoEnable.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BottomBtnAudioOnly_Click(object sender, RoutedEventArgs e)
+        {
+            // 复用设置面板的开关，保持状态与持久化一致（Toggled 里会恢复画面）
+            SwitchVideoEnable.IsOn = false;
         }
         private void LoadSutitleSetting()
         {
@@ -1082,8 +1132,10 @@ namespace BiliLite.Controls
         private void PositionTimer_Tick(object sender, object e)
         {
             if (!IsPlaying) return;
-            m_viewModel.Position = GetCurrentPosition();
-            m_viewModel.Duration = GetCurrentDuration();
+            var duration = GetCurrentDuration();
+            // 先写 Maximum(Duration) 再写 Value(Position)：避免出现 Value > Maximum 的瞬时非法态
+            m_viewModel.Duration = duration > 0 ? duration : 0;
+            m_viewModel.Position = PlayerSeek.Normalize(GetCurrentPosition(), duration);
             //PluginCenter.BroadcastPosition(this, GetCurrentPosition());
             if (CurrentPlayItem == null) return;
             if (CurrentPlayItem.EpisodeSkip != null)
@@ -1158,10 +1210,7 @@ namespace BiliLite.Controls
             TopTitle.Text = CurrentPlayItem.title;
             if (_systemMediaTransportControls != null)
             {
-                SystemMediaTransportControlsDisplayUpdater updater = _systemMediaTransportControls.DisplayUpdater;
-                updater.Type = MediaPlaybackType.Video;
-                updater.VideoProperties.Title = CurrentPlayItem.title;
-                updater.Update();
+                await UpdateSystemMediaTransportControlsDisplay();
             }
 
             //设置下一集按钮的显示
@@ -1208,7 +1257,7 @@ namespace BiliLite.Controls
 
             // 重构后进度展示绑定到 ViewModel，
             // 这里提前同步历史进度，避免等待播放状态切换后 UI 仍停留在 0。
-            m_viewModel.Position = _postion;
+            m_viewModel.Position = PlayerSeek.Normalize(_postion, GetCurrentDuration());
             _logger.Trace("SetPlayItem,上报进度");
             await ReportHistory(0);
             await SetDanmaku();
@@ -2327,11 +2376,19 @@ namespace BiliLite.Controls
         bool DirectionY = false;
 
         bool tapFlag;
-        double ssValue = 0;
         bool ManipulatingBrightness = false;
         double _brightness = 0;
         private bool lockBrightness = true;
         PlayerHoldingAction m_playerHoldingAction;
+
+        // 滑动调进度：目标值由“手势起点进度 + 起点到当前的绝对位移”换算，
+        // 提示条与最终落地值共用 m_gestureTargetPosition，不再维护累加值。
+        private double m_gestureStartX;
+        private double m_gestureStartPosition;
+        private double m_gestureDuration;
+        private double m_gestureSecondsPerWidth;
+        private double m_gestureTargetPosition;
+        private bool m_gestureSeekEnabled;
         double Brightness
         {
             get => _brightness;
@@ -2409,13 +2466,31 @@ namespace BiliLite.Controls
 
         private void OnManipulationStarted(object sender, ManipulationStartedEventArgs e)
         {
-            ssValue = 0;
+            // 手势期间的基准值只在开始时取一次：中途不再读 GetCurrentPosition()，
+            // 否则视频继续播会让“起点”漂移，最终目标与提示值不一致。
+            m_gestureStartX = e.Position.X;
+            m_gestureDuration = GetCurrentDuration();
+            m_gestureStartPosition = PlayerSeek.Normalize(GetCurrentPosition(), m_gestureDuration);
+            m_gestureTargetPosition = m_gestureStartPosition;
+            m_gestureSecondsPerWidth = PlayerSeek.ResolveSwipeSecondsPerWidth(
+                m_gestureDuration, GetConfiguredSwipeSecondsPerWidth());
+
+            var state = GetCurrentPlayState();
+            // 只有播放中/暂停、且时长与布局尺寸都已知时才允许滑动调进度，
+            // 从源头避免“时长未知 / 布局未就绪”产生的非法目标值。
+            m_gestureSeekEnabled = (state == PlayState.Playing || state == PlayState.Pause)
+                                   && m_gestureDuration > 0
+                                   && PlayerSeek.IsFinite(ActualWidth)
+                                   && ActualWidth > 0;
 
             if (e.Position.X < ActualWidth / 2)
                 ManipulatingBrightness = true;
             else
                 ManipulatingBrightness = false;
 
+            _logger.Debug($"手势开始: 起点X={e.Position.X:F1}, 播放器宽={ActualWidth:F1}, 高={ActualHeight:F1}, " +
+                          $"起点进度={m_gestureStartPosition:F3}, 时长={m_gestureDuration:F3}, 状态={state}, " +
+                          $"整宽秒数={m_gestureSecondsPerWidth:F1}, 可调进度={m_gestureSeekEnabled}");
         }
 
         private void OnManipulationUpdated(object sender, ManipulationUpdatedEventArgs e)
@@ -2432,12 +2507,16 @@ namespace BiliLite.Controls
                     HandlingGesture = true;
                     DirectionX = true;
 
-                    HandleSlideProgressDelta(e.Delta.Translation.X);
+                    _logger.Debug($"手势方向: 横向(调进度) dx={x:F3}, dy={y:F3}, 左半屏={ManipulatingBrightness}, " +
+                                  $"可调进度={m_gestureSeekEnabled}");
+                    UpdateGestureProgress(e.Position.X);
                 }
                 else
                 {
                     HandlingGesture = true;
                     DirectionY = true;
+
+                    _logger.Debug($"手势方向: 纵向({(ManipulatingBrightness ? "亮度" : "音量")}) dx={x:F3}, dy={y:F3}");
 
                     if (ManipulatingBrightness)
                         HandleSlideBrightnessDelta(e.Delta.Translation.Y);
@@ -2449,7 +2528,7 @@ namespace BiliLite.Controls
             {
                 if (DirectionX)
                 {
-                    HandleSlideProgressDelta(x);
+                    UpdateGestureProgress(e.Position.X);
                 }
                 if (DirectionY)
                 {
@@ -2468,13 +2547,58 @@ namespace BiliLite.Controls
             {
                 StopHolding();
             }
+
+            var wasProgressGesture = HandlingGesture && DirectionX && m_gestureSeekEnabled;
+            var targetPosition = m_gestureTargetPosition;
+            var pointerTravel = e.Position.X - m_gestureStartX;
+
             HandlingGesture = false;
             DirectionX = false;
             DirectionY = false;
-            if (ssValue != 0)
+            m_gestureSeekEnabled = false;
+
+            if (!wasProgressGesture)
             {
-                SetPosition(GetCurrentPosition() + ssValue);
+                return;
             }
+
+            // 落地值与最后一次提示值相同，且已由 PlayerSeek 保证落在 [0, 时长] 内
+            _logger.Debug($"手势完成(进度): 起点={m_gestureStartPosition:F3}, 指针位移={pointerTravel:F1}, " +
+                          $"目标={targetPosition:F3}, 时长={m_gestureDuration:F3}");
+            SetPosition(targetPosition);
+        }
+
+        /// <summary>
+        /// 按“起点 → 当前指针位置”的绝对位移更新手势目标并提示。
+        /// 用绝对位移而不是累加 delta：ManipulationUpdated 重复投递、指针回跳、
+        /// 取点异常都不会污染结果（同一指针位置永远得到同一个目标值）。
+        /// </summary>
+        private void UpdateGestureProgress(double currentPointerX)
+        {
+            if (!m_gestureSeekEnabled)
+            {
+                return;
+            }
+
+            m_gestureTargetPosition = PlayerSeek.ComputeSwipeTarget(
+                m_gestureStartPosition, m_gestureStartX, currentPointerX,
+                ActualWidth, m_gestureSecondsPerWidth, m_gestureDuration);
+
+            // 提示值与最终落地值是同一个变量：提示条停在 00:00:00 就代表真的停在 0，
+            // 不会出现“显示 0、内部还在往下减”的情况。
+            m_playerToastService.Show(PlayerToastService.PROGRESS_KEY,
+                TimeSpan.FromSeconds(m_gestureTargetPosition).ToString(@"hh\:mm\:ss"));
+        }
+
+        /// <summary>
+        /// 设置项“整宽秒数”：0（默认）表示按视频长度自适应，见
+        /// <see cref="PlayerSeek.ResolveSwipeSecondsPerWidth"/>。
+        /// </summary>
+        private static double GetConfiguredSwipeSecondsPerWidth()
+        {
+            return SettingService.GetValue<double>(
+                SettingConstants.Player.PROGRESS_SWIPE_SECONDS_PER_WIDTH,
+                SettingConstants.Player.DEFAULT_PROGRESS_SWIPE_SECONDS_PER_WIDTH);
         }
 
         private void Grid_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -2501,6 +2625,7 @@ namespace BiliLite.Controls
                 var ps = e.GetIntermediatePoints(null);
                 if (ps != null && ps.Count > 0 && HandlingGesture != true)
                 {
+                    // 按下点取最早的一个，作为手势的起始参考点
                     gestureRecognizer.ProcessDownEvent(ps[0]);
                     e.Handled = true;
                 }
@@ -2508,17 +2633,30 @@ namespace BiliLite.Controls
             catch (Exception ex)
             {
                 // 重复获取鼠标指针导致异常
+                _logger.Warn($"PointerPressed 处理失败: {DescribeException(ex)}");
             }
         }
 
         private void Grid_PointerReleased(object sender, PointerRoutedEventArgs e)
         {
-            var ps = e.GetIntermediatePoints(null);
-            if (ps != null && ps.Count > 0)
+            try
             {
-                gestureRecognizer.ProcessUpEvent(ps[0]);
-                e.Handled = true;
+                var ps = e.GetIntermediatePoints(null);
+                if (ps == null || ps.Count == 0)
+                {
+                    _logger.Warn("PointerReleased: 未取到指针点，跳过一次手势收尾");
+                    return;
+                }
+
+                // 抬起点取最新的一个，作为手势的结束参考点
+                gestureRecognizer.ProcessUpEvent(ps[ps.Count - 1]);
                 gestureRecognizer.CompleteGesture();
+                e.Handled = true;
+            }
+            catch (Exception ex)
+            {
+                // 手势收尾失败不应该冒成未处理异常：手势状态在下一次按下时自会复位
+                _logger.Warn($"PointerReleased 处理失败: {DescribeException(ex)}");
             }
         }
 
@@ -2572,8 +2710,24 @@ namespace BiliLite.Controls
             {
                 Window.Current.CoreWindow.PointerCursor = new Windows.UI.Core.CoreCursor(Windows.UI.Core.CoreCursorType.Arrow, 0);
             }
-            gestureRecognizer.ProcessMoveEvents(e.GetIntermediatePoints(null));
-            e.Handled = true;
+
+            try
+            {
+                var points = e.GetIntermediatePoints(null);
+                if (points == null || points.Count == 0)
+                {
+                    return;
+                }
+
+                gestureRecognizer.ProcessMoveEvents(points);
+                e.Handled = true;
+            }
+            catch (Exception ex)
+            {
+                // 指针点喂给 GestureRecognizer 时可能抛 E_INVALIDARG（重复/交错操作），
+                // 不允许冒成未处理异常打断播放
+                _logger.Warn($"PointerMoved 处理失败: {DescribeException(ex)}");
+            }
         }
         private async void Grid_Tapped(object sender, TappedRoutedEventArgs e)
         {
@@ -2603,38 +2757,6 @@ namespace BiliLite.Controls
                 IsFullScreen = !IsFullScreen;
             }
         }
-        private void HandleSlideProgressDelta(double delta)
-        {
-            var state = GetCurrentPlayState();
-            if (state != PlayState.Playing && state != PlayState.Pause)
-                return;
-
-            if (delta > 0)
-            {
-                double dd = delta / ActualWidth;
-                double d = dd * 90;
-                ssValue += d;
-                //slider.Value += d;
-            }
-            else
-            {
-                double dd = Math.Abs(delta) / ActualWidth;
-                double d = dd * 90;
-                ssValue -= d;
-                //slider.Value -= d;
-            }
-            var pos = GetCurrentPosition();
-            pos += ssValue;
-
-            if (pos < 0)
-                pos = 0;
-            else if (pos > GetCurrentDuration())
-                pos = GetCurrentDuration();
-            //txt_Post.Text = ts.Hours.ToString("00") + ":" + ts.Minutes.ToString("00") + ":" + ts.Seconds.ToString("00") + "/" + mediaElement.MediaPlayer.PlaybackSession.NaturalDuration.TimeSpan.Hours.ToString("00") + ":" + mediaElement.MediaPlayer.PlaybackSession.NaturalDuration.TimeSpan.Minutes.ToString("00") + ":" + mediaElement.MediaPlayer.PlaybackSession.NaturalDuration.TimeSpan.Seconds.ToString("00");
-
-            m_playerToastService.Show(PlayerToastService.PROGRESS_KEY, TimeSpan.FromSeconds(pos).ToString(@"hh\:mm\:ss"));
-        }
-
         private void HandleSlideVolumeDelta(double delta)
         {
             if (delta > 0)
@@ -2950,15 +3072,16 @@ namespace BiliLite.Controls
             if (e.OldState?.IsLoading == true && !e.NewState.IsLoading)
             {
                 var duration = GetCurrentDuration();
+                var safeDuration = duration > 0 ? duration : 0;
                 if (Dispatcher.HasThreadAccess)
                 {
-                    m_viewModel.Duration = duration;
+                    m_viewModel.Duration = safeDuration;
                 }
                 else
                 {
                     _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
                     {
-                        m_viewModel.Duration = duration;
+                        m_viewModel.Duration = safeDuration;
                     });
                 }
                 // 在首次离开 Loading 时尽早恢复历史进度，避免 Native 开始播放后回到 0 秒。
@@ -3036,19 +3159,15 @@ namespace BiliLite.Controls
             var seek = m_pendingSeekPosition;
             m_pendingSeekPosition = -1;
 
+            // 统一走 SetPosition 门面：夹取 + 同步 ViewModel + 观察播放器异常。
+            // 该门面会写 UI 绑定，因此必须在 UI 线程调用。
             if (Dispatcher.HasThreadAccess)
             {
-                m_viewModel.Position = seek;
-            }
-            else
-            {
-                _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
-                {
-                    m_viewModel.Position = seek;
-                });
+                SetPosition(seek);
+                return;
             }
 
-            _ = m_videoPlayer.SetPosition(seek);
+            _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => SetPosition(seek));
         }
 
         private void PlayerController_PauseStateChanged(object sender, BiliLite.Player.States.PauseStates.PauseStateChangedEventArgs e)
@@ -3362,12 +3481,82 @@ namespace BiliLite.Controls
             }
         }
 
-        public void SetPosition(double position)
+        /// <summary>
+        /// 全应用唯一的进度落地入口。任何来源（手势、跳 OP/ED、SponsorBlock、插件、小窗、AB 循环、
+        /// 进度条拖拽）都要经过这里：先把值夹取到 [0, 时长]，再同步 UI 与播放器会话。
+        ///
+        /// 历史教训：直接把越界值写进绑定属性，会让自绘进度条算出负的 Width，
+        /// XAML 抛 E_INVALIDARG（"Value does not fall within the expected range."）。
+        /// </summary>
+        /// <param name="position">目标进度（秒），允许脏值，由本方法负责规整。</param>
+        /// <param name="origin">调用来源，用于日志排查，自动填充。</param>
+        public void SetPosition(double position, [CallerMemberName] string origin = null)
         {
             // 重构后进度条绑定到 m_viewModel.Position，暂停状态下 PositionTimer 不会刷新，
             // 因此手动拖动进度后需要立即同步 ViewModel，避免 UI 停留在旧位置。
-            m_viewModel.Position = position;
-            _ = m_videoPlayer.SetPosition(position);
+            var duration = GetCurrentDuration();
+            var normalized = PlayerSeek.Normalize(position, duration, GetCurrentPosition());
+
+            if (PlayerSeek.IsOutOfRange(position, duration))
+            {
+                _logger.Warn($"SetPosition 收到越界进度已夹取: 来源={origin}, 原始={position:F3}, 夹取后={normalized:F3}, " +
+                             $"时长={duration:F3}, 状态={GetCurrentPlayState()}");
+            }
+            else
+            {
+                _logger.Debug($"SetPosition: position={normalized:F3}, 时长={duration:F3}, 来源={origin}");
+            }
+
+            try
+            {
+                m_viewModel.Position = normalized;
+            }
+            catch (Exception ex)
+            {
+                // 夹取后仍然失败说明是 UI 层自身的问题（不应发生）：记录后继续抛出，保留原有暴露方式
+                _logger.Error($"SetPosition: 写入 ViewModel.Position 抛异常 position={normalized:F3}, " +
+                              $"来源={origin}, {DescribeException(ex)}", ex);
+                throw;
+            }
+
+            var seekTask = m_videoPlayer.SetPosition(normalized);
+            _ = LogSeekFaultAsync(seekTask, normalized, duration, origin);
+        }
+
+        /// <summary>
+        /// SetPosition 是 fire-and-forget 调用的，播放器内部抛的异常原本会被静默吞掉，
+        /// 这里把失败的 Task 观察一次并记录，便于区分“UI 写入失败”和“播放器 Seek 失败”。
+        /// </summary>
+        private async Task LogSeekFaultAsync(Task seekTask, double position, double duration, string origin)
+        {
+            if (seekTask == null)
+            {
+                return;
+            }
+
+            try
+            {
+                await seekTask;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"SetPosition: 播放器 Seek 抛异常 position={position:F3}, 时长={duration:F3}, " +
+                              $"来源={origin}, {DescribeException(ex)}", ex);
+            }
+        }
+
+        /// <summary>
+        /// 异常摘要。UWP 侧原生/XAML 异常常常没有托管堆栈，逐项打出来便于判断来源。
+        /// </summary>
+        private static string DescribeException(Exception ex)
+        {
+            if (ex == null)
+            {
+                return "Exception=null";
+            }
+
+            return $"HResult=0x{ex.HResult:X8}, Type={ex.GetType().FullName}, " +
+                   $"HasStackTrace={!string.IsNullOrEmpty(ex.StackTrace)}, Message={ex.Message}";
         }
 
         public void ToggleSubtitle()
@@ -3444,6 +3633,19 @@ namespace BiliLite.Controls
             }
             finally
             {
+                // 弹幕引擎（DirectX）持有渲染线程与 D3D 设备，必须随页面释放：
+                // 放在 finally 保证上面的 await 抛异常时也会回收，否则每进一次视频页就泄漏一套渲染资源。
+                // 先把 UpdateTime 的来源停掉，再释放控制器（控制器 Dispose 本身幂等）。
+                try
+                {
+                    danmuTimer?.Stop();
+                    m_danmakuController?.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error("释放弹幕控制器失败", ex);
+                }
+
                 m_isDisposing = false;
             }
         }

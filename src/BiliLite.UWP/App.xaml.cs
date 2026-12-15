@@ -44,6 +44,7 @@ namespace BiliLite
             FFmpegInteropLogging.SetLogProvider(this);
             // SqlHelper.InitDB();
             LogService.Init();
+            RegisterDanmakuEngineLog();
             RegisterService();
             OpenCCNET.ZhConverter.Initialize();
             // 注册Markdown自定义协议，需早于任何Markdown文本渲染
@@ -55,6 +56,29 @@ namespace BiliLite
         private void CurrentDomain_FirstChanceException(object sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
         {
             logger.Log("错误发生", LogType.Trace, e.Exception);
+        }
+
+        /// <summary>
+        /// 把 DirectX 弹幕引擎内部日志接到 NLog。
+        /// 引擎自身在 Release 构建里不写 Debug 输出，只能靠这个回调把
+        /// "初始化卡在哪一步 / SetSwapChain 是否成功 / 有没有真正出图" 记进日志。
+        /// </summary>
+        private static void RegisterDanmakuEngineLog()
+        {
+            DanmakuDirectX.DanmakuDiagnostics.LogSink = message =>
+            {
+                if (string.IsNullOrEmpty(message))
+                {
+                    return;
+                }
+
+                // 引擎会在错误行里带 [ERROR] 标记
+                var type = message.IndexOf("[ERROR]", StringComparison.Ordinal) >= 0
+                    ? LogType.Error
+                    : LogType.Info;
+
+                logger.Log(message, type, null, null, "DanmakuDirectX");
+            };
         }
 
         private void CurrentDomain_UnhandledException(object sender, System.UnhandledExceptionEventArgs e)
@@ -108,6 +132,7 @@ namespace BiliLite
                 }
                 else
                 {
+                    LogUnhandledExceptionDetail(e.Exception);
                     logger.Log("程序运行出现错误", LogType.Error, e.Exception);
                     NotificationShowExtensions.ShowMessageToast("程序出现一个错误，已记录");
                 }
@@ -116,6 +141,32 @@ namespace BiliLite
             {
             }
 
+        }
+
+        /// <summary>
+        /// 未处理异常定位用：UWP 会把原生/XAML 侧返回的错误（如 E_INVALIDARG 对应的
+        /// “Value does not fall within the expected range.”）投成没有托管堆栈的异常，
+        /// 原来只记 Message 无法判断是哪一层抛的，这里补上 HResult、异常类型和堆栈有无。
+        /// </summary>
+        private static void LogUnhandledExceptionDetail(Exception ex)
+        {
+            if (ex == null)
+            {
+                logger.Error("未处理异常详情: Exception 为 null");
+                return;
+            }
+
+            try
+            {
+                logger.Error(
+                    $"未处理异常详情: HResult=0x{ex.HResult:X8}({ex.HResult}), Type={ex.GetType().FullName}, " +
+                    $"HasStackTrace={!string.IsNullOrEmpty(ex.StackTrace)}, Source={ex.Source}, TargetSite={ex.TargetSite?.Name}, " +
+                    $"Inner={ex.InnerException?.GetType().Name}:{ex.InnerException?.Message}");
+            }
+            catch (Exception logEx)
+            {
+                logger.Error("未处理异常详情记录失败:" + logEx.Message);
+            }
         }
 
         public void Log(LogLevel level, string message)

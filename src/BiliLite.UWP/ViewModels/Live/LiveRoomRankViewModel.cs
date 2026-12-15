@@ -73,8 +73,12 @@ namespace BiliLite.ViewModels.Live
             var list = JsonConvert.DeserializeObject<List<LiveRoomRankItemModel>>(position.ToString());
             if (list != null)
             {
+                var userId = SettingService.Account.UserID;
+                var hideSelf = SettingService.Account.Logined && userId > 0 && SettingService.GetValue(
+                    SettingConstants.Live.STEALTH_ENTER, SettingConstants.Live.DEFAULT_STEALTH_ENTER);
                 foreach (var item in list)
                 {
+                    if (hideSelf && item.Uid == userId) continue;
                     Items.Add(item);
                 }
             }

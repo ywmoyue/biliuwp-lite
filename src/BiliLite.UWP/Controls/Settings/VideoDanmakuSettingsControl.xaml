@@ -1,4 +1,4 @@
-﻿<UserControl
+<UserControl
     x:Class="BiliLite.Controls.Settings.VideoDanmakuSettingsControl"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -37,6 +37,7 @@
                 <ComboBox.Items>
                     <common:ComboBoxItemData Text="NSDanmaku" Value="0" />
                     <common:ComboBoxItemData Text="寒霜弹幕使" Value="1" />
+                    <common:ComboBoxItemData Text="寒霜弹幕使(DirectX)" Value="2" />
                 </ComboBox.Items>
             </ComboBox>
         </controls:SettingsCard>
@@ -81,7 +82,7 @@
                 Value="0" />
         </controls:SettingsCard>
 
-        <controls:SettingsCard Description="仅寒霜弹幕使引擎可启用" Header="调试模式">
+        <controls:SettingsCard Description="仅「寒霜弹幕使」与「寒霜弹幕使(DirectX)」可启用" Header="调试模式">
             <controls:SettingsCard.HeaderIcon>
                 <font:FontAwesome Icon="Solid_ListOl" />
             </controls:SettingsCard.HeaderIcon>
