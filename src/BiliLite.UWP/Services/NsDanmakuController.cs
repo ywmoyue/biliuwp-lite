@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,9 +18,11 @@ namespace BiliLite.Services
 {
     public class NsDanmakuController : IDanmakuController
     {
+        private static readonly ILogger _logger = GlobalLogger.FromCurrentType();
         private readonly IMapper m_mapper;
         private Danmaku m_danmakuControl;
         private IDictionary<int, List<NSDanmaku.Model.DanmakuModel>> m_danmakuPool;
+        private bool m_disposed;
 
         public NsDanmakuController(IMapper mapper)
         {
@@ -35,11 +38,13 @@ namespace BiliLite.Services
 
         public override void Init(FrameworkElement danmakuElement)
         {
+            m_disposed = false;
             m_danmakuControl = danmakuElement as Danmaku;
         }
 
         public override void Clear()
         {
+            if (m_disposed) return;
             m_danmakuControl.ClearAll();
         }
 
@@ -140,6 +145,7 @@ namespace BiliLite.Services
 
         public override void Load(IEnumerable danmakuList)
         {
+            if (m_disposed) return;
             var realDanmakuList = (danmakuList as IEnumerable<DanmakuModel>).ToList();
             foreach (var danmakuItem in realDanmakuList)
             {
@@ -149,23 +155,45 @@ namespace BiliLite.Services
 
         public override void Add(BiliDanmakuItem danmakuItem,bool owner)
         {
+            if (m_disposed) return;
             var realDanmakuItem = m_mapper.Map<DanmakuModel>(danmakuItem);
             m_danmakuControl.AddDanmu(realDanmakuItem, owner);
         }
 
         public override void AddLiveDanmaku(string text, bool owner, Color color)
         {
+            if (m_disposed) return;
             m_danmakuControl.AddLiveDanmu(text, owner, color);
         }
 
         public override void Pause()
         {
+            if (m_disposed) return;
             m_danmakuControl.PauseDanmaku();
         }
 
         public override void Resume()
         {
+            if (m_disposed) return;
             m_danmakuControl.ResumeDanmaku();
+        }
+
+        public override void Dispose()
+        {
+            if (m_disposed) return;
+            m_disposed = true;
+            m_danmakuPool = null;
+            if (m_danmakuControl == null) return;
+            try
+            {
+                m_danmakuControl.PauseDanmaku();
+                m_danmakuControl.ClearAll();
+                m_danmakuControl.Visibility = Visibility.Collapsed;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("释放 NSDanmaku 失败", ex);
+            }
         }
 
         public override void UpdateSize(double width, double height)
