@@ -40,6 +40,8 @@ namespace BiliLite.Pages
         private static readonly ILogger logger = GlobalLogger.FromCurrentType();
 
         private readonly VideoDetailPageViewModel m_viewModel;
+        private readonly DataTransferManager m_dataTransferManager;
+        private bool m_closeRequested;
         string avid = "";
         string bvid = "";
         bool is_bvid = false;
@@ -75,8 +77,8 @@ namespace BiliLite.Pages
             m_viewModel = new VideoDetailPageViewModel();
             m_watchLaterViewModel = App.ServiceProvider.GetRequiredService<WatchLaterViewModel>();
             this.DataContext = m_viewModel;
-            DataTransferManager dataTransferManager = DataTransferManager.GetForCurrentView();
-            dataTransferManager.DataRequested += DataTransferManager_DataRequested;
+            m_dataTransferManager = DataTransferManager.GetForCurrentView();
+            m_dataTransferManager.DataRequested += DataTransferManager_DataRequested;
             m_viewModel.DefaultRightInfoWidth = new GridLength(SettingService.GetValue<double>(SettingConstants.UI.RIGHT_DETAIL_WIDTH, 320), GridUnitType.Pixel);
             this.RightInfoGridSplitter.IsEnabled = SettingService.GetValue<bool>(SettingConstants.UI.RIGHT_WIDTH_CHANGEABLE, false);
             Unloaded += VideoDetailPage_Unloaded;
@@ -102,25 +104,49 @@ namespace BiliLite.Pages
 
         private void ClosePage()
         {
-            Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+            if (m_closeRequested) return;
+            m_closeRequested = true;
+            ResetDeferredDetailLoad();
+            if (m_dataTransferManager != null)
             {
-                ResetOpenToPlayingWatch();
-                logger.Trace("VideoDetailPage: 释放并重置 ViewModel 状态");
-                if (m_viewModel != null)
-                {
-                    m_viewModel.Dispose();
-                    m_viewModel.Loaded = false;
-                    m_viewModel.Loading = true;
-                    m_viewModel.VideoInfo = null;
-                }
-
-                changedFlag = true;
-                player?.FullScreen(false);
-                player?.MiniWidnows(false);
-                player?.Dispose();
-                if (!(this.Parent is MyFrame frame)) return;
+                m_dataTransferManager.DataRequested -= DataTransferManager_DataRequested;
+            }
+            if (player != null)
+            {
+                player.PlayStateChangedV2 -= PlayerControl_PlayStateChangedV2;
+            }
+            if (m_videoListView != null)
+            {
+                m_videoListView.OnSelectionChanged -= VideoListView_SelectionChanged;
+            }
+            if (this.Parent is MyFrame frame)
+            {
                 frame.ClosedPage -= VideoDetailPage_ClosedPage;
-                logger.Trace("VideoDetailPage: 页面已关闭，事件已注销");
+            }
+
+            Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+            {
+                try
+                {
+                    ResetOpenToPlayingWatch();
+                    logger.Trace("VideoDetailPage: 释放并重置 ViewModel 状态");
+                    if (m_viewModel != null)
+                    {
+                        m_viewModel.Dispose();
+                        m_viewModel.Loaded = false;
+                        m_viewModel.Loading = true;
+                    }
+
+                    changedFlag = true;
+                    player?.FullScreen(false);
+                    player?.MiniWidnows(false);
+                    player?.Dispose();
+                    logger.Trace("VideoDetailPage: 页面已关闭，事件已注销");
+                }
+                catch (Exception ex)
+                {
+                    logger.Error("VideoDetailPage.ClosePage 释放异常", ex);
+                }
             });
         }
         public async Task NavigateToVideo(string videoId, string title)
