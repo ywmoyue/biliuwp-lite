@@ -39,6 +39,11 @@ namespace BiliLite.Player.SubPlayers
 
         // 多线程下载，未开启或地址不适用时为空
         private readonly List<MultiThreadRangeDownloader> m_rangeDownloaders = new List<MultiThreadRangeDownloader>();
+        // 当前 AdaptiveMediaSource / 本地媒体的底层 MediaSource，释放时显式 Dispose，
+        // 避免其内部 HttpClient 与 DownloadRequested 闭包只能等 GC 兜底
+        private MediaSource m_currentMediaSource;
+        private MediaSource m_currentAudioMediaSource;
+        private HttpClient m_manifestHttpClient;
 
         public DashNativeSubPlayer(Panel playerHost, MediaPlayerElement sharedPlayerElement = null)
         {
@@ -161,22 +166,25 @@ namespace BiliLite.Player.SubPlayers
                 var videoBasicProperties = await videoFile.GetBasicPropertiesAsync();
                 _logger.Info(
                     $"DashNative.Load local single source: videoPath={videoFile.Path}, videoType={videoFile.FileType}, videoSize={videoBasicProperties.Size}, audioUrl={SanitizeUrl(m_realPlayInfo.DashInfo.Audio?.Url)}");
+                m_currentMediaSource = MediaSource.CreateFromStorageFile(videoFile);
                 m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
-                    MediaSource.CreateFromStorageFile(videoFile), m_realPlayInfo);
+                    m_currentMediaSource, m_realPlayInfo);
             }
             else
             {
                 var adaptiveMediaSource = await CreateAdaptiveMediaSource(m_realPlayInfo.DashInfo, m_realPlayInfo.UserAgent, m_realPlayInfo.Referer);
                 if (adaptiveMediaSource != null)
                 {
+                    m_currentMediaSource = MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource);
                     m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
-                        MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource), m_realPlayInfo);
+                        m_currentMediaSource, m_realPlayInfo);
                 }
                 else
                 {
                     _logger.Warn($"DashNative 自建 MPD 失败，回退直连视频流: url={SanitizeUrl(m_url)}");
+                    m_currentMediaSource = MediaSource.CreateFromUri(new Uri(m_url));
                     m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
-                        MediaSource.CreateFromUri(new Uri(m_url)), m_realPlayInfo);
+                        m_currentMediaSource, m_realPlayInfo);
                 }
             }
 
@@ -191,7 +199,9 @@ namespace BiliLite.Player.SubPlayers
         {
             try
             {
-                var httpClient = new HttpClient();
+                m_manifestHttpClient?.Dispose();
+                m_manifestHttpClient = new HttpClient();
+                var httpClient = m_manifestHttpClient;
                 if (!string.IsNullOrWhiteSpace(userAgent))
                 {
                     httpClient.DefaultRequestHeaders.Add("User-Agent", userAgent);
@@ -266,6 +276,10 @@ namespace BiliLite.Player.SubPlayers
         /// </summary>
         private void DisposeRangeDownloaders()
         {
+            if (m_rangeDownloaders.Count > 0)
+            {
+                _logger.Info($"DashNative 释放 {m_rangeDownloaders.Count} 个多线程下载器");
+            }
             foreach (var rangeDownloader in m_rangeDownloaders)
             {
                 rangeDownloader.Dispose();
@@ -499,7 +513,7 @@ namespace BiliLite.Player.SubPlayers
             var hasTimelineController = m_timelineController != null;
             if (m_timelineController != null)
             {
-                m_timelineController.Pause();
+                TryRun("DashNative StopCore timeline", () => m_timelineController.Pause());
             }
 
             // 必须先解绑显示控件再释放播放器：反过来控件会继续持有已释放的播放器，
@@ -511,49 +525,62 @@ namespace BiliLite.Player.SubPlayers
 
             if (m_audioPlayer != null)
             {
-                if (hasTimelineController)
-                {
-                    m_audioPlayer.TimelineController = null;
-                }
-                else
-                {
-                    m_audioPlayer.Pause();
-                }
-
-                m_audioPlayer.Source = null;
-                m_audioPlayer.MediaFailed -= AudioPlayerOnMediaFailed;
-                m_audioPlayer.PlaybackSession.BufferingStarted -= PlaybackSessionOnBufferingStarted;
-                m_audioPlayer.PlaybackSession.BufferingProgressChanged -= PlaybackSessionOnBufferingProgressChanged;
-                m_audioPlayer.PlaybackSession.BufferingEnded -= PlaybackSessionOnBufferingEnded;
-                m_audioPlayer.Dispose();
+                var audioPlayer = m_audioPlayer;
                 m_audioPlayer = null;
+                TryRun("DashNative StopCore audio", () =>
+                {
+                    if (hasTimelineController)
+                    {
+                        audioPlayer.TimelineController = null;
+                    }
+                    else
+                    {
+                        audioPlayer.Pause();
+                    }
+                    audioPlayer.Source = null;
+                });
+                TryRun("DashNative StopCore audio events", () =>
+                {
+                    audioPlayer.MediaFailed -= AudioPlayerOnMediaFailed;
+                    audioPlayer.PlaybackSession.BufferingStarted -= PlaybackSessionOnBufferingStarted;
+                    audioPlayer.PlaybackSession.BufferingProgressChanged -= PlaybackSessionOnBufferingProgressChanged;
+                    audioPlayer.PlaybackSession.BufferingEnded -= PlaybackSessionOnBufferingEnded;
+                });
+                TryRun("DashNative StopCore audio dispose", () => audioPlayer.Dispose());
             }
 
             if (m_mediaPlayer != null)
             {
-                if (hasTimelineController)
-                {
-                    m_mediaPlayer.TimelineController = null;
-                }
-                else
-                {
-                    m_mediaPlayer.Pause();
-                }
-
-                m_mediaPlayer.Source = null;
-                m_mediaPlayer.MediaOpened -= MediaPlayerOnMediaOpened;
-                m_mediaPlayer.MediaEnded -= MediaPlayerOnMediaEnded;
-                m_mediaPlayer.MediaFailed -= MediaPlayerOnMediaFailed;
-                m_mediaPlayer.PlaybackSession.PlaybackStateChanged -= PlaybackSessionOnPlaybackStateChanged;
-                m_mediaPlayer.PlaybackSession.BufferingStarted -= PlaybackSessionOnBufferingStarted;
-                m_mediaPlayer.PlaybackSession.BufferingProgressChanged -= PlaybackSessionOnBufferingProgressChanged;
-                m_mediaPlayer.PlaybackSession.BufferingEnded -= PlaybackSessionOnBufferingEnded;
-                m_mediaPlayer.PlaybackSession.PositionChanged -= PlaybackSessionOnPositionChanged;
-                m_mediaPlayer.Dispose();
+                var mediaPlayer = m_mediaPlayer;
                 m_mediaPlayer = null;
+                TryRun("DashNative StopCore video", () =>
+                {
+                    if (hasTimelineController)
+                    {
+                        mediaPlayer.TimelineController = null;
+                    }
+                    else
+                    {
+                        mediaPlayer.Pause();
+                    }
+                    mediaPlayer.Source = null;
+                });
+                TryRun("DashNative StopCore video events", () =>
+                {
+                    mediaPlayer.MediaOpened -= MediaPlayerOnMediaOpened;
+                    mediaPlayer.MediaEnded -= MediaPlayerOnMediaEnded;
+                    mediaPlayer.MediaFailed -= MediaPlayerOnMediaFailed;
+                    mediaPlayer.PlaybackSession.PlaybackStateChanged -= PlaybackSessionOnPlaybackStateChanged;
+                    mediaPlayer.PlaybackSession.BufferingStarted -= PlaybackSessionOnBufferingStarted;
+                    mediaPlayer.PlaybackSession.BufferingProgressChanged -= PlaybackSessionOnBufferingProgressChanged;
+                    mediaPlayer.PlaybackSession.BufferingEnded -= PlaybackSessionOnBufferingEnded;
+                    mediaPlayer.PlaybackSession.PositionChanged -= PlaybackSessionOnPositionChanged;
+                });
+                TryRun("DashNative StopCore video dispose", () => mediaPlayer.Dispose());
             }
 
-            // 播放器的 Source 已经释放，多线程下载器可以收掉了
+            // 播放器的 Source 已经释放，再释放底层 MediaSource 与多线程下载器
+            DisposeMediaResources();
             DisposeRangeDownloaders();
 
             m_timelineController = null;
@@ -577,6 +604,38 @@ namespace BiliLite.Player.SubPlayers
                     _logger.Warn($"DashNative.StopCore remove element failed: {ex.Message}");
                 }
             });
+        }
+
+        private void DisposeMediaResources()
+        {
+            DisposeMediaSource(ref m_currentMediaSource);
+            DisposeMediaSource(ref m_currentAudioMediaSource);
+            if (m_manifestHttpClient != null)
+            {
+                var httpClient = m_manifestHttpClient;
+                m_manifestHttpClient = null;
+                TryRun("DashNative 释放 MPD HttpClient", () => httpClient.Dispose());
+            }
+        }
+
+        private void DisposeMediaSource(ref MediaSource mediaSource)
+        {
+            var source = mediaSource;
+            mediaSource = null;
+            if (source == null) return;
+            TryRun("DashNative 释放 MediaSource", () => source.Dispose());
+        }
+
+        private void TryRun(string stage, Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn($"{stage}: {ex.Message}");
+            }
         }
 
         private void PlaybackSessionOnPositionChanged(MediaPlaybackSession sender, object args)
@@ -855,8 +914,9 @@ namespace BiliLite.Player.SubPlayers
 
             if (isVideoLocal)
             {
+                m_currentMediaSource = MediaSource.CreateFromStorageFile(videoFile);
                 m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
-                    MediaSource.CreateFromStorageFile(videoFile), m_realPlayInfo);
+                    m_currentMediaSource, m_realPlayInfo);
                 _logger.Info($"DashNative.Load dual video source: local file path={videoFile.Path}, type={videoFile.FileType}");
             }
             else
@@ -866,8 +926,9 @@ namespace BiliLite.Player.SubPlayers
                 var adaptiveMediaSource = await CreateAdaptiveMediaSource(videoOnlyDashInfo, m_realPlayInfo.UserAgent, m_realPlayInfo.Referer);
                 if (adaptiveMediaSource != null)
                 {
+                    m_currentMediaSource = MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource);
                     m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
-                        MediaSource.CreateFromAdaptiveMediaSource(adaptiveMediaSource), m_realPlayInfo);
+                        m_currentMediaSource, m_realPlayInfo);
                     _logger.Info(
                         $"DashNative.Load dual video source: adaptive source created, videoUrl={SanitizeUrl(videoUrl)}, hasUserAgent={!string.IsNullOrWhiteSpace(m_realPlayInfo?.UserAgent)}, hasReferer={!string.IsNullOrWhiteSpace(m_realPlayInfo?.Referer)}");
                 }
@@ -875,13 +936,15 @@ namespace BiliLite.Player.SubPlayers
                 {
                     _logger.Warn(
                         $"DashNative.Load dual video source: adaptive source failed, fallback CreateFromUri, videoUrl={SanitizeUrl(videoUrl)}");
+                    m_currentMediaSource = MediaSource.CreateFromUri(new Uri(videoUrl));
                     m_mediaPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
-                        MediaSource.CreateFromUri(new Uri(videoUrl)), m_realPlayInfo);
+                        m_currentMediaSource, m_realPlayInfo);
                 }
             }
 
+            m_currentAudioMediaSource = MediaSource.CreateFromStorageFile(audioFile);
             m_audioPlayer.Source = await VideoPlayer.CreateSystemMediaPlaybackItemAsync(
-                MediaSource.CreateFromStorageFile(audioFile), m_realPlayInfo);
+                m_currentAudioMediaSource, m_realPlayInfo);
 
             Volume = m_volume;
             IsMuted = m_isMuted;

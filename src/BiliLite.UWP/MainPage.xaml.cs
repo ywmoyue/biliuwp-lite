@@ -271,7 +271,7 @@ namespace BiliLite
             _logger.Trace($"ClosePage: 移除标签 {tabItem?.Header}");
             tabView.TabItems.Remove(tabItem);
             var frame = tabItem.Content as MyFrame;
-            if (frame.Content is Page { Content: Grid grid })
+            if (frame?.Content is Page { Content: Grid grid })
             {
                 grid.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
                 {
@@ -279,15 +279,19 @@ namespace BiliLite
                 });
             }
 
-            var pageSaveService = App.ServiceProvider.GetRequiredService<PageSaveService>();
-            await pageSaveService.RemovePage(frame.PageId);
-
-            frame.Close();
+            var pageId = frame?.PageId;
+            frame?.Close();
             //frame.Navigate(typeof(BlankPage));
             // frame.BackStack.Clear();
             tabItem.Content = null;
-            GC.Collect();
-            _logger.Trace("ClosePage: 已释放资源并触发 GC");
+            _logger.Trace("ClosePage: 已释放资源");
+
+            // 数据库清理放在界面和播放器释放之后，避免 SQLite 事务拖慢关闭响应
+            if (!string.IsNullOrEmpty(pageId))
+            {
+                var pageSaveService = App.ServiceProvider.GetRequiredService<PageSaveService>();
+                await pageSaveService.RemovePage(pageId);
+            }
         }
         private void tabView_Loaded(object sender, RoutedEventArgs e)
         {

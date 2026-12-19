@@ -84,6 +84,8 @@ namespace BiliLite.Controls
         private bool m_newPlayerBuffering;
         private double m_newPlayerBufferCache;
         private bool m_isDisposing;
+        private bool m_isLoaded;
+        private bool m_isDisposed;
         private double m_pendingSeekPosition = -1;
         private DateTime m_lastBufferingUiUpdateAt = DateTime.MinValue;
         private static readonly TimeSpan BufferingUiUpdateInterval = TimeSpan.FromMilliseconds(120);
@@ -420,21 +422,87 @@ namespace BiliLite.Controls
         }
         private void PlayerControl_Unloaded(object sender, RoutedEventArgs e)
         {
+            m_isLoaded = false;
             Window.Current.CoreWindow.PointerCursor = new Windows.UI.Core.CoreCursor(Windows.UI.Core.CoreCursorType.Arrow, 0);
-            if (_systemMediaTransportControls != null)
-            {
-                _systemMediaTransportControls.DisplayUpdater.ClearAll();
-                _systemMediaTransportControls.IsEnabled = false;
-                _systemMediaTransportControls = null;
-            }
-
+            DetachSystemMediaTransportControls();
             danmuTimer?.Stop();
             timer_focus?.Stop();
             m_positionTimer?.Stop();
+
+            if (m_danmakuController != null && !m_isDisposed)
+            {
+                try
+                {
+                    m_danmakuController.Pause();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn("PlayerControl.Unloaded 暂停弹幕失败", ex);
+                }
+            }
+        }
+
+        private void DetachSystemMediaTransportControls()
+        {
+            var controls = _systemMediaTransportControls;
+            _systemMediaTransportControls = null;
+            if (controls == null) return;
+            try
+            {
+                controls.ButtonPressed -= _systemMediaTransportControls_ButtonPressed;
+                controls.DisplayUpdater.ClearAll();
+                controls.IsEnabled = false;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("PlayerControl 释放系统媒体控件失败", ex);
+            }
+        }
+
+        private void StopPlaybackTimers()
+        {
+            if (danmuTimer != null)
+            {
+                danmuTimer.Stop();
+                danmuTimer.Tick -= DanmuTimer_Tick;
+                danmuTimer = null;
+            }
+            if (timer_focus != null)
+            {
+                timer_focus.Stop();
+                timer_focus.Tick -= Timer_focus_Tick;
+                timer_focus = null;
+            }
+            if (m_positionTimer != null)
+            {
+                m_positionTimer.Stop();
+                m_positionTimer.Tick -= PositionTimer_Tick;
+                m_positionTimer = null;
+            }
+            if (m_autoRefreshTimer != null)
+            {
+                m_autoRefreshTimer.Stop();
+                m_autoRefreshTimer.Tick -= AutoRefreshTimer_Tick;
+                m_autoRefreshTimer = null;
+            }
+            if (subtitleTimer != null)
+            {
+                subtitleTimer.Stop();
+                subtitleTimer.Tick -= SubtitleTimer_Tick;
+                subtitleTimer = null;
+            }
+
+            subtitles = null;
+            currentSubtitleText = "";
+            if (BorderSubtitle != null)
+            {
+                BorderSubtitle.Visibility = Visibility.Collapsed;
+            }
         }
 
         private async void PlayerControl_Loaded(object sender, RoutedEventArgs e)
         {
+            m_isLoaded = true;
             BtnFoucs.Focus(FocusState.Programmatic);
             _systemMediaTransportControls = SystemMediaTransportControls.GetForCurrentView();
             _systemMediaTransportControls.IsPlayEnabled = true;
@@ -443,12 +511,27 @@ namespace BiliLite.Controls
             {
                 await UpdateSystemMediaTransportControlsDisplay();
             }
+            if (!m_isLoaded || m_isDisposed || _systemMediaTransportControls == null)
+            {
+                return;
+            }
 
             _systemMediaTransportControls.ButtonPressed += _systemMediaTransportControls_ButtonPressed;
 
             danmuTimer.Start();
             timer_focus.Start();
             m_positionTimer.Start();
+            if (IsPlaying)
+            {
+                try
+                {
+                    m_danmakuController?.Resume();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn("PlayerControl.Loaded 恢复弹幕失败", ex);
+                }
+            }
         }
 
         private async void _systemMediaTransportControls_ButtonPressed(SystemMediaTransportControls sender, SystemMediaTransportControlsButtonPressedEventArgs args)
@@ -3579,63 +3662,107 @@ namespace BiliLite.Controls
 
         public async void Dispose()
         {
+            if (m_isDisposed)
+            {
+                return;
+            }
+            m_isDisposed = true;
+            m_isLoaded = false;
             _logger.Trace("Dispose PlayerControl");
             // 播放器销毁前关掉小窗，且不回接播放
             CloseMiniWindowIfPlaying();
             m_isDisposing = true;
+
+            var playItemForReport = CurrentPlayItem;
+            var reportHelper = playerHelper;
+            double reportPosition = 0;
+            var shouldReportHistory = false;
+            if (playItemForReport != null)
+            {
+                try
+                {
+                    reportPosition = GetCurrentPosition();
+                    SettingService.SetValue<double>(playItemForReport.season_id != 0 ? "ep" + playItemForReport.ep_id : playItemForReport.cid, reportPosition);
+                    //当视频播放结束的话，Position为0
+                    shouldReportHistory = m_firstMediaPlayed && GetCurrentPlayState() != PlayState.End && !m_hasReportedHistory;
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn("PlayerControl.Dispose 读取播放进度失败", ex);
+                }
+            }
+
             try
             {
-                if (CurrentPlayItem != null)
-                {
-                    var currentPosition = GetCurrentPosition();
-                    SettingService.SetValue<double>(CurrentPlayItem.season_id != 0 ? "ep" + CurrentPlayItem.ep_id : CurrentPlayItem.cid, currentPosition);
-                    //当视频播放结束的话，Position为0
-                    if (GetCurrentPlayState() != PlayState.End && !m_hasReportedHistory)
-                        await ReportHistory(currentPosition);
-                }
+                StopPlaybackTimers();
+                DetachSystemMediaTransportControls();
+                UnHookVideoPlayerEvents();
 
                 if (m_playerController?.PlayState != null &&
                     (m_playerController.PlayState.IsPlaying || m_playerController.PlayState.IsBuffering || m_playerController.PlayState.IsLoading))
                 {
-                    await m_playerController.PlayState.Stop();
+                    try
+                    {
+                        await m_playerController.PlayState.Stop();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warn("PlayerControl.Dispose 停止播放状态失败", ex);
+                    }
                 }
 
-                UnHookVideoPlayerEvents();
                 if (m_videoPlayer != null)
                 {
-                    await m_videoPlayer.UnLoad();
+                    try
+                    {
+                        await m_videoPlayer.UnLoad();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warn("PlayerControl.Dispose 卸载播放器失败", ex);
+                    }
                     m_videoPlayer = null;
                 }
 
-                m_playerController?.Dispose();
-
-                if (danmuTimer != null)
+                try
                 {
-                    danmuTimer.Stop();
-                    danmuTimer = null;
+                    m_playerController?.Dispose();
                 }
-                if (m_positionTimer != null)
+                catch (Exception ex)
                 {
-                    m_positionTimer.Stop();
-                    m_positionTimer = null;
+                    _logger.Warn("PlayerControl.Dispose 释放播放器控制器失败", ex);
                 }
 
-                if (m_autoRefreshTimer != null)
+                try
                 {
-                    m_autoRefreshTimer.Stop();
-                    m_autoRefreshTimer = null;
+                    PlayerHostShakaPlayer?.Dispose();
                 }
+                catch (Exception ex)
+                {
+                    _logger.Warn("PlayerControl.Dispose 释放 Shaka 播放器失败", ex);
+                }
+
                 danmakuPool = null;
                 if (dispRequest != null)
                 {
+                    try
+                    {
+                        dispRequest.RequestRelease();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warn("PlayerControl.Dispose 释放屏幕常亮请求失败", ex);
+                    }
                     dispRequest = null;
                 }
             }
+            catch (Exception ex)
+            {
+                _logger.Error("PlayerControl.Dispose 发生未处理异常", ex);
+            }
             finally
             {
-                // 弹幕引擎（DirectX）持有渲染线程与 D3D 设备，必须随页面释放：
-                // 放在 finally 保证上面的 await 抛异常时也会回收，否则每进一次视频页就泄漏一套渲染资源。
-                // 先把 UpdateTime 的来源停掉，再释放控制器（控制器 Dispose 本身幂等）。
+                // 弹幕引擎持有渲染线程与 D3D 设备，必须随页面释放
                 try
                 {
                     danmuTimer?.Stop();
@@ -3647,6 +3774,28 @@ namespace BiliLite.Controls
                 }
 
                 m_isDisposing = false;
+            }
+
+            if (shouldReportHistory && playItemForReport != null && reportHelper != null)
+            {
+                _ = ReportHistoryAfterDisposeAsync(reportHelper, playItemForReport, reportPosition);
+            }
+        }
+
+        private static async Task ReportHistoryAfterDisposeAsync(PlayerVM helper, PlayInfo playInfo, double progress)
+        {
+            try
+            {
+                if (!SettingService.GetValue(SettingConstants.Player.REPORT_HISTORY,
+                        SettingConstants.Player.DEFAULT_REPORT_HISTORY))
+                {
+                    return;
+                }
+                await helper.ReportHistory(playInfo, progress);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn("PlayerControl 释放后上报播放进度失败", ex);
             }
         }
 
