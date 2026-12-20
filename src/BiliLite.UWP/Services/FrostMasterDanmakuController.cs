@@ -194,14 +194,6 @@ namespace BiliLite.Services
             m_disposed = true;
             try
             {
-                m_danmakuMaster?.Clear();
-            }
-            catch (Exception ex)
-            {
-                _logger.Error("清理寒霜弹幕失败", ex);
-            }
-            try
-            {
                 m_danmakuMaster?.Stop();
             }
             catch (Exception ex)
@@ -215,6 +207,14 @@ namespace BiliLite.Services
             catch (Exception ex)
             {
                 _logger.Error("关闭寒霜弹幕失败", ex);
+            }
+            try
+            {
+                m_danmakuMaster?.Clear();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("清理寒霜弹幕失败", ex);
             }
             try
             {

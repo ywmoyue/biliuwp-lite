@@ -518,6 +518,7 @@ namespace BiliLite.Player.RangeDownload
                 using (var request = new HttpRequestMessage(HttpMethod.Get, source.Url))
                 {
                     timeout.CancelAfter(AttemptTimeout);
+                    request.Version = HttpVersion.Version11;
                     request.Headers.TryAddWithoutValidation("Range", $"bytes={start}-{end}");
                     HttpResponseMessage firstResponse;
                     using (var firstByte = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
@@ -607,17 +608,32 @@ namespace BiliLite.Player.RangeDownload
                 while (offset < data.Length)
                 {
                     int read;
-                    using (var stall = CancellationTokenSource.CreateLinkedTokenSource(timeoutToken))
+                    using (var stall = CancellationTokenSource.CreateLinkedTokenSource(timeoutToken, token))
                     {
                         stall.CancelAfter(StallTimeout);
+                        var readTask = input.ReadAsync(data, offset, data.Length - offset, stall.Token);
+                        var cancelSignal = Task.Delay(Timeout.Infinite, stall.Token);
                         try
                         {
-                            read = await input.ReadAsync(data, offset, data.Length - offset, stall.Token)
-                                .ConfigureAwait(false);
+                            await Task.WhenAny(readTask, cancelSignal).ConfigureAwait(false);
+                            if (!readTask.IsCompleted)
+                            {
+                                Observe(readTask);
+                                token.ThrowIfCancellationRequested();
+                                throw new RangeSourceException(0, "节点传输停住了");
+                            }
+                            try
+                            {
+                                read = await readTask.ConfigureAwait(false);
+                            }
+                            catch (Exception) when (stall.IsCancellationRequested && !token.IsCancellationRequested)
+                            {
+                                throw new RangeSourceException(0, "节点传输停住了");
+                            }
                         }
-                        catch (Exception) when (stall.IsCancellationRequested && !token.IsCancellationRequested)
+                        finally
                         {
-                            throw new RangeSourceException(0, "节点传输停住了");
+                            stall.Cancel();
                         }
                     }
                     if (read == 0) break;

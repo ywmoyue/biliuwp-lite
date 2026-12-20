@@ -124,7 +124,7 @@ namespace BiliLite.Pages
                 frame.ClosedPage -= VideoDetailPage_ClosedPage;
             }
 
-            Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+            Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
             {
                 try
                 {
@@ -135,6 +135,7 @@ namespace BiliLite.Pages
                         m_viewModel.Dispose();
                         m_viewModel.Loaded = false;
                         m_viewModel.Loading = true;
+                        m_viewModel.VideoInfo = null;
                     }
 
                     changedFlag = true;
