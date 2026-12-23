@@ -6,13 +6,14 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Media.Streaming.Adaptive;
 using Windows.Storage.Streams;
-using Windows.Web.Http;
-using Windows.Web.Http.Filters;
 
 namespace BiliLite.Player.RangeDownload
 {
@@ -112,22 +113,22 @@ namespace BiliLite.Player.RangeDownload
             m_concurrency = concurrency;
             m_aheadBlocks = Math.Max(1, aheadBytes / BLOCK_SIZE);
 
-            var filter = new HttpBaseProtocolFilter();
-            // HTTP/2 会把发往同一节点的请求挤进一条连接，多线程就没有意义了
-            filter.MaxVersion = HttpVersion.Http11;
-            filter.MaxConnectionsPerServer = (uint)Math.Max(6, concurrency);
-            filter.AutomaticDecompression = false;
-            // 视频数据只放在内存里，不写进系统的网络缓存，避免磁盘占用
-            filter.CacheControl.ReadBehavior = HttpCacheReadBehavior.NoCache;
-            filter.CacheControl.WriteBehavior = HttpCacheWriteBehavior.NoCache;
-            m_httpClient = new HttpClient(filter);
+            // Windows.Web.Http.HttpClient 不允许并发请求，会直接抛
+            // “并发或交错操作更改了对象的状态”；多线程下载必须用线程安全的 System.Net.Http
+            var handler = new HttpClientHandler
+            {
+                AutomaticDecompression = DecompressionMethods.None,
+                MaxConnectionsPerServer = Math.Max(6, concurrency),
+            };
+            m_httpClient = new HttpClient(handler);
+            m_httpClient.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true };
             if (!string.IsNullOrEmpty(userAgent))
             {
-                m_httpClient.DefaultRequestHeaders.Add("User-Agent", userAgent);
+                m_httpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", userAgent);
             }
             if (!string.IsNullOrEmpty(referer))
             {
-                m_httpClient.DefaultRequestHeaders.Add("Referer", referer);
+                m_httpClient.DefaultRequestHeaders.TryAddWithoutValidation("Referer", referer);
             }
         }
 
@@ -466,11 +467,13 @@ namespace BiliLite.Player.RangeDownload
                 var stopwatch = Stopwatch.StartNew();
                 while (!primary.IsCompleted)
                 {
+                    cts.Token.ThrowIfCancellationRequested();
                     // 刚开始还不知道哪个节点快，起播的块早一点找第二个节点
                     var hedgeDelay = HasTestedSource() ? HedgeDelay : StartupHedgeDelay;
                     if (block.Urgent && stopwatch.Elapsed >= hedgeDelay) break;
                     await Task.WhenAny(primary, Task.Delay(250, cts.Token)).ConfigureAwait(false);
                 }
+                cts.Token.ThrowIfCancellationRequested();
                 if (primary.IsCompleted)
                 {
                     return await primary.ConfigureAwait(false);
@@ -486,6 +489,7 @@ namespace BiliLite.Player.RangeDownload
                 var tasks = new List<Task<byte[]>> { primary, hedge };
                 while (true)
                 {
+                    cts.Token.ThrowIfCancellationRequested();
                     var done = await Task.WhenAny(tasks).ConfigureAwait(false);
                     tasks.Remove(done);
                     if (done.Status == TaskStatus.RanToCompletion || tasks.Count == 0)
@@ -511,10 +515,11 @@ namespace BiliLite.Player.RangeDownload
             try
             {
                 using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token))
-                using (var request = new HttpRequestMessage(HttpMethod.Get, new Uri(source.Url)))
+                using (var request = new HttpRequestMessage(HttpMethod.Get, source.Url))
                 {
                     timeout.CancelAfter(AttemptTimeout);
-                    request.Headers.TryAppendWithoutValidation("Range", $"bytes={start}-{end}");
+                    request.Version = HttpVersion.Version11;
+                    request.Headers.TryAddWithoutValidation("Range", $"bytes={start}-{end}");
                     HttpResponseMessage firstResponse;
                     using (var firstByte = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token))
                     {
@@ -522,8 +527,8 @@ namespace BiliLite.Player.RangeDownload
                         try
                         {
                             firstResponse = await m_httpClient
-                                .SendRequestAsync(request, HttpCompletionOption.ResponseHeadersRead)
-                                .AsTask(firstByte.Token).ConfigureAwait(false);
+                                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, firstByte.Token)
+                                .ConfigureAwait(false);
                         }
                         catch (Exception) when (firstByte.IsCancellationRequested && !token.IsCancellationRequested)
                         {
@@ -553,7 +558,7 @@ namespace BiliLite.Player.RangeDownload
                         }
 
                         var contentRange = response.Content.Headers.ContentRange;
-                        if (contentRange?.FirstBytePosition == null || contentRange.FirstBytePosition.Value != (ulong)start)
+                        if (contentRange?.From == null || contentRange.From.Value != start)
                         {
                             throw new RangeSourceException(0, "节点返回的位置不对");
                         }
@@ -597,33 +602,42 @@ namespace BiliLite.Player.RangeDownload
         private static async Task ReadBodyAsync(HttpResponseMessage response, byte[] data, CancellationToken timeoutToken,
             CancellationToken token)
         {
-            using (var input = await response.Content.ReadAsInputStreamAsync().AsTask(timeoutToken).ConfigureAwait(false))
+            using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
             {
-                var chunk = new global::Windows.Storage.Streams.Buffer(64 * 1024);
                 var offset = 0;
                 while (offset < data.Length)
                 {
-                    IBuffer received;
-                    using (var stall = CancellationTokenSource.CreateLinkedTokenSource(timeoutToken))
+                    int read;
+                    using (var stall = CancellationTokenSource.CreateLinkedTokenSource(timeoutToken, token))
                     {
                         stall.CancelAfter(StallTimeout);
+                        var readTask = input.ReadAsync(data, offset, data.Length - offset, stall.Token);
+                        var cancelSignal = Task.Delay(Timeout.Infinite, stall.Token);
                         try
                         {
-                            received = await input.ReadAsync(chunk, chunk.Capacity, InputStreamOptions.Partial)
-                                .AsTask(stall.Token).ConfigureAwait(false);
+                            await Task.WhenAny(readTask, cancelSignal).ConfigureAwait(false);
+                            if (!readTask.IsCompleted)
+                            {
+                                Observe(readTask);
+                                token.ThrowIfCancellationRequested();
+                                throw new RangeSourceException(0, "节点传输停住了");
+                            }
+                            try
+                            {
+                                read = await readTask.ConfigureAwait(false);
+                            }
+                            catch (Exception) when (stall.IsCancellationRequested && !token.IsCancellationRequested)
+                            {
+                                throw new RangeSourceException(0, "节点传输停住了");
+                            }
                         }
-                        catch (Exception) when (stall.IsCancellationRequested && !token.IsCancellationRequested)
+                        finally
                         {
-                            throw new RangeSourceException(0, "节点传输停住了");
+                            stall.Cancel();
                         }
                     }
-                    if (received.Length == 0) break;
-                    if (offset + received.Length > data.Length)
-                    {
-                        throw new RangeSourceException(0, "节点返回的数据过多");
-                    }
-                    received.CopyTo(0, data, offset, (int)received.Length);
-                    offset += (int)received.Length;
+                    if (read == 0) break;
+                    offset += read;
                 }
                 if (offset != data.Length)
                 {
