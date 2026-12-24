@@ -5,11 +5,13 @@ using BiliLite.Models.Common;
 using BiliLite.Models.Common.Rank;
 using BiliLite.Models.Exceptions;
 using BiliLite.Models.Requests.Api;
+using BiliLite.Models.Requests.Api.User;
 using BiliLite.Services;
 using BiliLite.ViewModels.Common;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -18,11 +20,13 @@ namespace BiliLite.ViewModels.Rank
     public class RankViewModel : BaseViewModel
     {
         private readonly RankAPI m_rankApi;
+        private readonly FollowAPI m_followApi;
         private static readonly ILogger _logger = GlobalLogger.FromCurrentType();
 
         public RankViewModel()
         {
             m_rankApi = new RankAPI();
+            m_followApi = new FollowAPI();
         }
 
         public bool Loading { get; set; } = true;
@@ -93,7 +97,7 @@ namespace BiliLite.ViewModels.Rank
                     i++;
                 }
 
-                regionView.Items = result;
+                regionView.Items = new ObservableCollection<RankItemModel>(result);
             }
             catch (CustomizedErrorException ex)
             {
@@ -108,6 +112,62 @@ namespace BiliLite.ViewModels.Rank
             finally
             {
                 Loading = false;
+            }
+        }
+
+        /// <summary>
+        /// 拉黑该视频的 UP 主，成功后把各分区榜单里同一 UP 的卡片一并移除（与推荐页/搜索页行为一致）。
+        /// </summary>
+        public async Task BlockUser(RankItemModel item)
+        {
+            if (item?.Owner == null) return;
+
+            var mid = item.Owner.Mid;
+            var upName = item.Owner.Name ?? "";
+            if (mid <= 0)
+            {
+                NotificationShowExtensions.ShowMessageToast("未获取到UP主信息，无法拉黑");
+                return;
+            }
+
+            try
+            {
+                if (!SettingService.Account.Logined && !await NotificationShowExtensions.ShowLoginDialog())
+                {
+                    NotificationShowExtensions.ShowMessageToast("请先登录");
+                    return;
+                }
+                var results = await m_followApi.BlockUser(mid.ToString()).Request();
+                if (!results.status)
+                {
+                    throw new CustomizedErrorException(results.message);
+                }
+                var data = await results.GetJson<ApiDataModel<object>>();
+                if (!data.success)
+                {
+                    throw new CustomizedErrorException(data.message);
+                }
+                NotificationShowExtensions.ShowMessageToast($"已拉黑 {upName}");
+                if (RegionItems == null) return;
+                foreach (var region in RegionItems)
+                {
+                    var blockItems = region.Items?.Where(x => x.Owner?.Mid == mid).ToList();
+                    if (blockItems == null) continue;
+                    foreach (var blockItem in blockItems)
+                    {
+                        region.Items.Remove(blockItem);
+                    }
+                }
+            }
+            catch (CustomizedErrorException ex)
+            {
+                _logger.Error(ex.Message, ex);
+                NotificationShowExtensions.ShowMessageToast(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                var handel = HandelError<ApiDataModel<List<RankRegionViewModel>>>(ex);
+                NotificationShowExtensions.ShowMessageToast(handel.message);
             }
         }
     }

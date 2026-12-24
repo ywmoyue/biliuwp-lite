@@ -1,4 +1,4 @@
-﻿using Atelier39;
+using Atelier39;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 using System;
@@ -13,6 +13,7 @@ namespace BiliLite.Extensions
         {
             services.AddTransient<NsDanmakuController>();
             services.AddTransient<FrostMasterDanmakuController>();
+            services.AddTransient<DirectXDanmakuController>();
             return services;
         }
 

@@ -44,6 +44,8 @@ namespace BiliLite.Player
                 preferredPlayerType,
                 fallbackPlayerTypes,
                 singleIsFlv: singleIsFlv);
+            realPlayInfo.Title = playInfo?.title;
+            realPlayInfo.Cover = playInfo?.cover;
 
             switch (playUrlInfo.PlayUrlType)
             {
@@ -89,6 +91,8 @@ namespace BiliLite.Player
                 preferredPlayerType,
                 fallbackPlayerTypes,
                 singleIsFlv: false);
+            realPlayInfo.Title = playInfo?.title;
+            realPlayInfo.Cover = playInfo?.cover;
 
             realPlayInfo.DashInfo = dashInfo;
             realPlayInfo.TotalDuration = ResolveTotalDuration(null, playInfo, dashInfo?.Duration);
@@ -195,6 +199,7 @@ namespace BiliLite.Player
                 SingleIsFlv = singleIsFlv,
                 IsLocal = isLocal,
                 IsAutoPlay = isAutoPlay,
+                AudioOnly = GetDefaultAudioOnly(),
                 UserAgent = resolvedUserAgent,
                 Referer = resolvedReferer,
                 Headers = BuildHeaders(resolvedUserAgent, resolvedReferer),
@@ -424,6 +429,12 @@ namespace BiliLite.Player
         private static bool GetDefaultAutoPlay()
         {
             return SettingService.GetValue(SettingConstants.Player.AUTO_PLAY, false);
+        }
+
+        private static bool GetDefaultAudioOnly()
+        {
+            return SettingService.GetValue(SettingConstants.Player.AUDIO_ONLY,
+                SettingConstants.Player.DEFAULT_AUDIO_ONLY);
         }
     }
 }

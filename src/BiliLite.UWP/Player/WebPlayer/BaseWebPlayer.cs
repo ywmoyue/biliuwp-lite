@@ -4,7 +4,9 @@ using BiliLite.Services;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Windows.Storage;
 using Windows.UI;
@@ -34,6 +36,8 @@ public abstract class BaseWebPlayer : Grid, IDisposable
     private string m_localVideoLibsPath;
     private string m_localOldVideoLibsPath;
     private Border m_loadingMask;
+    // 仅音频状态：页面每次重载后都要重新下发，避免页面内的显示状态丢失
+    private bool m_audioOnly;
 
     private static readonly ILogger _logger = GlobalLogger.FromCurrentType();
 
@@ -72,6 +76,8 @@ public abstract class BaseWebPlayer : Grid, IDisposable
 
     public event EventHandler<WebPlayerStatsUpdatedData> StatsUpdated;
 
+    public event EventHandler<string> PlaybackFailed;
+
     /// <summary>
     /// 设置 WebView2 环境变量，需在 EnsureCoreWebView2Async 之前调用。
     /// </summary>
@@ -84,11 +90,6 @@ public abstract class BaseWebPlayer : Grid, IDisposable
         var environmentVariables = SettingService.GetValue(
             SettingConstants.Player.WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES,
             SettingConstants.Player.DEFAULT_WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES);
-        if (string.IsNullOrWhiteSpace(environmentVariables))
-        {
-            environmentVariables =
-                SettingConstants.Player.DEFAULT_WEB_PLAYER_WEBVIEW2_ENVIRONMENT_VARIABLES;
-        }
 
         // 每行一个环境变量，格式为 名称=值，仅应用 WEBVIEW2_ 开头的变量；空行、注释行及格式不正确的行直接忽略。
         foreach (var rawLine in environmentVariables.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
@@ -198,6 +199,7 @@ public abstract class BaseWebPlayer : Grid, IDisposable
             SetSyncThreshold();
             SetVolume(Volume);
             SetRate(m_rate);
+            SetAudioOnly(m_audioOnly);
         }
         else if (@event.Event == ShakaPlayerEventLists.ENDED)
         {
@@ -224,19 +226,78 @@ public abstract class BaseWebPlayer : Grid, IDisposable
                 JsonConvert.SerializeObject(@event.Data));
             ReceiveCaptureVideoFrame(data);
         }
+        else if (@event.Event == ShakaPlayerEventLists.ERROR)
+        {
+            var message = @event.Data == null
+                ? "unknown"
+                : JsonConvert.SerializeObject(@event.Data);
+            _logger.Warn($"WebPlayer 播放错误: {message}");
+            PlaybackFailed?.Invoke(this, message);
+        }
+        else if (@event.Event == ShakaPlayerEventLists.CONSOLE_LOG)
+        {
+            LogWebPlayerConsoleMessage(@event.Data);
+        }
+    }
+
+    /// <summary>
+    /// 把 WebView 内转发上来的 console 日志/未捕获异常写进应用日志
+    /// （仅当设置项「转发 WebView 日志」打开时，页面才会回传）。
+    /// </summary>
+    private void LogWebPlayerConsoleMessage(object data)
+    {
+        var level = "log";
+        var message = data?.ToString();
+        if (data is JObject jObject)
+        {
+            level = jObject.Value<string>("level") ?? level;
+            message = jObject.Value<string>("message");
+        }
+
+        if (string.IsNullOrEmpty(message))
+        {
+            return;
+        }
+
+        var text = $"[WebPlayer] {message}";
+        switch (level)
+        {
+            case "error":
+                _logger.Error(text);
+                break;
+            case "warn":
+                _logger.Warn(text);
+                break;
+            case "debug":
+                _logger.Debug(text);
+                break;
+            default:
+                _logger.Info(text);
+                break;
+        }
     }
 
     private string GetPlayerUrl(string playDataStr)
     {
         var url = "";
+        // playData 是标准 Base64，可能包含 '+'：直接拼进 query 时会被解析成空格，
+        // 页面里 atob 就会抛 InvalidCharacterError（DASH 模式的 MPD 负载更容易命中）。
+        // 这里统一做 URL 转义，页面用 URLSearchParams 取回后仍是原 Base64。
+        var playData = Uri.EscapeDataString(playDataStr.ToBase64());
+        // WebView 日志转发开关：打开时页面会把 console 输出与未捕获异常回传宿主
+        var logParam = SettingService.GetValue(
+            SettingConstants.Player.WEB_PLAYER_FORWARD_CONSOLE_LOG,
+            SettingConstants.Player.DEFAULT_WEB_PLAYER_FORWARD_CONSOLE_LOG)
+            ? "&log=1"
+            : string.Empty;
         if (!SettingService.GetValue(SettingConstants.Player.WEB_PLAYER_ENABLE_DEV_MODE,
                 false))
         {
-            url = $"{BaseUrl}/index.html?view={PlayerView}&playData={playDataStr.ToBase64()}";
+            url = $"{BaseUrl}/index.html?view={PlayerView}&playData={playData}{logParam}";
         }
         else
         {
-            url = $"{DevBaseUrl}/index.html?view={PlayerView}&playData={playDataStr.ToBase64()}";
+            url = $"{DevBaseUrl}/index.html?view={PlayerView}&playData={playData}{logParam}";
         }
 
         return url;
@@ -264,11 +325,15 @@ public abstract class BaseWebPlayer : Grid, IDisposable
         await LoadCore(json);
     }
 
-    public async Task LoadUrl(string videoUrl, string audioUrl, bool isLocal = false)
+    /// <summary>
+    /// 把本地路径映射为 WebView 的虚拟主机地址（videolibs/oldvideolibs/temp）。
+    /// WebView 首次初始化时会按映射结果挂载目录，因此必须在加载播放器页面前调用。
+    /// </summary>
+    public async Task<string> MapLocalUrl(string url, bool isLocal)
     {
-        if (!m_webViewLoaded)
+        if (string.IsNullOrWhiteSpace(url))
         {
-            await Task.Delay(100);
+            return url;
         }
 
         var tempFolder = ApplicationData.Current.TemporaryFolder;
@@ -280,38 +345,105 @@ public abstract class BaseWebPlayer : Grid, IDisposable
             var oldFolder = await DownloadHelper.GetDownloadOldFolder();
             m_localOldVideoLibsPath = oldFolder.Path;
 
-            videoUrl = videoUrl
-                .Replace(folder.Path, "https://videolibs.bililte.service")
-                .Replace(oldFolder.Path, "https://oldvideolibs.bililte.service")
-                .Replace(tempFolder.Path, "https://temp.bililte.service")
-                .Replace("\\", "/");
-
-            audioUrl = audioUrl
+            return url
                 .Replace(folder.Path, "https://videolibs.bililte.service")
                 .Replace(oldFolder.Path, "https://oldvideolibs.bililte.service")
                 .Replace(tempFolder.Path, "https://temp.bililte.service")
                 .Replace("\\", "/");
         }
 
-        // 如果没有设置 isLocal，但 audioUrl 指向临时目录，也需要做映射，保证 WebView 能访问临时音频文件
-        if (!string.IsNullOrWhiteSpace(audioUrl) && audioUrl.Contains(tempFolder.Path))
+        // 没有设置 isLocal，但地址指向临时目录时也需要做映射，保证 WebView 能访问临时文件
+        if (url.Contains(tempFolder.Path))
         {
-            audioUrl = audioUrl.Replace(tempFolder.Path, "https://temp.bililte.service").Replace("\\", "/");
+            return url.Replace(tempFolder.Path, "https://temp.bililte.service").Replace("\\", "/");
         }
+
+        return url;
+    }
+
+    /// <param name="audioOnly">仅播放音频：页面只加载音频，视频流不加载（切回视频时页面内懒加载）</param>
+    /// <param name="videoContentType">视频容器类型，为空时用页面默认值</param>
+    /// <param name="audioContentType">音频容器类型，为空时用页面默认值</param>
+    public async Task LoadUrl(string videoUrl, string audioUrl, bool isLocal = false, bool audioOnly = false,
+        string videoContentType = null, string audioContentType = null)
+    {
+        if (!m_webViewLoaded)
+        {
+            await Task.Delay(100);
+        }
+
+        m_audioOnly = audioOnly;
+
+        // 两端地址都下发：仅音频起播时页面只加载音频，切回视频无需重新导航页面
+        var playData = new
+        {
+            video = BuildMediaData(await MapLocalUrl(videoUrl, isLocal), videoContentType),
+            audio = BuildMediaData(await MapLocalUrl(audioUrl, isLocal), audioContentType),
+            audioOnly,
+        };
+
+        var json = JsonConvert.SerializeObject(playData);
+        await LoadCore(json);
+    }
+
+    /// <summary>
+    /// 组装页面的媒体描述：url 必填，contentType 为空时不传（由页面默认值兜底）。
+    /// </summary>
+    private static Dictionary<string, string> BuildMediaData(string url, string contentType)
+    {
+        var data = new Dictionary<string, string> { ["url"] = url ?? string.Empty };
+        if (!string.IsNullOrWhiteSpace(contentType))
+        {
+            data["contentType"] = contentType;
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// 使用 DASH(MPD) 模式播放：把生成的静态 MPD 交给页面，由单个 shaka 实例播放并负责音画同步。
+    /// 同时下发音频地址，供页面运行时切到仅音频时把音轨交给 audio 元素（无需重新导航）。
+    /// </summary>
+    /// <param name="audioOnly">仅音频起播：页面只加载音频，MPD 留到切回视频时再装载</param>
+    public async Task LoadDashManifest(string mpdContent, string audioUrl = null, string audioContentType = null,
+        bool isLocal = false, bool audioOnly = false)
+    {
+        if (!m_webViewLoaded)
+        {
+            await Task.Delay(100);
+        }
+
+        m_audioOnly = audioOnly;
 
         var playData = new
         {
-            video = new
+            video = new Dictionary<string, string>
             {
-                url = videoUrl,
+                ["url"] = string.Empty,
+                ["contentType"] = "application/dash+xml",
             },
-            audio = new
-            {
-                url = audioUrl,
-            }
+            audio = BuildMediaData(await MapLocalUrl(audioUrl, isLocal), audioContentType),
+            audioOnly,
+            dashManifest = mpdContent,
         };
         var json = JsonConvert.SerializeObject(playData);
         await LoadCore(json);
+    }
+
+    /// <summary>
+    /// 运行时切换仅音频：页面会暂停并冻结 video，把音频交给 audio 元素，不重新导航页面。
+    /// 没有独立音轨的场景（直播复用流）页面退化为只隐藏画面。
+    /// </summary>
+    public async Task SetAudioOnly(bool audioOnly)
+    {
+        m_audioOnly = audioOnly;
+        if (!m_hasLoaded || WebViewElement?.CoreWebView2 == null)
+        {
+            return;
+        }
+
+        var script = $"window.setAudioOnly({(audioOnly ? "true" : "false")})";
+        await WebViewElement.CoreWebView2.ExecuteScriptAsync(script);
     }
 
     private async Task LoadCore(string playDataStr)
@@ -439,13 +571,48 @@ public abstract class BaseWebPlayer : Grid, IDisposable
         await WebViewElement.CoreWebView2.ExecuteScriptAsync(script);
     }
 
+    /// <summary>
+    /// 销毁当前 WebView2 实例。
+    /// 必须真正 Close + 从宿主移除：否则关闭播放器/页面后页面进程、解码器以及 DevTools 窗口
+    /// 都不会释放（表现为关掉页面后控制台还开着、旧页面仍在后台缓冲）。
+    /// 下一次加载会重新 EnsureCoreWebView2Async 建一个新实例。
+    /// </summary>
     public void Stop()
     {
-        WebViewElement?.Close();
+        var webView = WebViewElement;
         WebViewElement = null;
         // WebView 已销毁，脚本接口不再可用：复位就绪标记，避免后续 Seek/Resume 落到空引用上。
         m_hasLoaded = false;
         m_pendingSeekPosition = double.NaN;
+        // 新实例需要重新初始化，LoadUrl 里的"已初始化"短路判断必须失效
+        m_webViewLoaded = false;
+
+        if (webView == null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (webView.Parent is Panel parent)
+            {
+                parent.Children.Remove(webView);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("WebPlayer.Stop: 从宿主移除 WebView 失败", ex);
+        }
+
+        try
+        {
+            webView.Close();
+            _logger.Info("WebPlayer.Stop: 已关闭 WebView2 实例");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("WebPlayer.Stop: 关闭 WebView 失败", ex);
+        }
     }
 
     public async Task<byte[]> CaptureVideo()

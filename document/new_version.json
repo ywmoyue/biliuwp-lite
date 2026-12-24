@@ -1,7 +1,7 @@
 {
-  "version": "4.8.21",
-  "version_num": 40821,
-  "version_desc": "更新内容:\r\n\r\n- 支持自定义界面字体（实验性）\r\n\r\n- 支持自定义界面背景颜色（实验性）\r\n\r\n- 首页搜索框为空时显示搜索历史\r\n\r\n- 新增鼠标滚轮调节音量\r\n\r\n- 番剧 / 影视数据改用内置服务 \r\n\r\n- 推荐页可切换数据源\r\n\r\n- WebPlayer 支持自定义 WebView2 环境变量 \r\n\r\n- 自动回落相关提示可关闭 \r\n\r\n- 修复缓冲状态未复位，画面已可播放却一直显示缓冲的问题 \r\n\r\n- 修复通过自定义协议冷启动时报错、内容区空白的问题 \r\n\r\n- 修复鼠标中键 / 侧键行为设置在播放器中不生效的问题 \r\n\r\n- 修复窗口化时标签栏滚动按钮报错、切换选项卡不生效的问题 \r\n\r\n\r\n\r\n\r\n 如果无法打开下载地址，请访问:https://github.com/ywmoyue/biliuwp-lite/releases",
+  "version": "4.8.22",
+  "version_num": 40822,
+  "version_desc": "更新内容:\r\n\r\n- 新增「寒霜弹幕使(DirectX)」弹幕引擎 \r\n\r\n- 新增 WebPlayer Dash(MPD) 模式（开发调试） \r\n\r\n- 新增 WebView 日志转发（开发调试） \r\n\r\n- 推荐、热门、排行榜视频右键菜单新增「稍后再看」「拉黑作者」 \r\n\r\n- 系统媒体控件支持显示封面和标题 \r\n\r\n- 直播新增「隐身进房」设置 \r\n\r\n- 完善仅音频播放模式 \r\n\r\n- 动态请求优先使用 gRPC，移除「优先使用 Grpc 请求动态」开关 \r\n\r\n- 修复播放器左滑手势报错 \r\n\r\n- 修复 WebPlayer 的 WebView2 未释放、`playData` 解码失败、视频详情被推荐接口阻塞等问题 \r\n\r\n- 修复 WebView2 环境变量设置项无法留空的问题\r\n\r\n- 修复直播间历史弹幕加载问题\r\n\r\n\r\n\r\n\r\n 如果无法打开下载地址，请访问:https://github.com/ywmoyue/biliuwp-lite/releases",
   "url": "https://github.com/ywmoyue/biliuwp-lite/releases",
   "download_url": "https://github.com/ywmoyue/biliuwp-lite/releases"
 }

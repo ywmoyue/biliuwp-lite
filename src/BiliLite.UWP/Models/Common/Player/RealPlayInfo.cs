@@ -8,6 +8,16 @@ namespace BiliLite.Models.Common.Player
     {
         public RealPlayUrls PlayUrls { get; set; } = new RealPlayUrls();
 
+        /// <summary>
+        /// 媒体标题，用于系统媒体控制（音量浮层/媒体卡片）显示
+        /// </summary>
+        public string Title { get; set; }
+
+        /// <summary>
+        /// 媒体封面，用于系统媒体控制显示，可为网络地址/协议相对地址/本地文件路径
+        /// </summary>
+        public string Cover { get; set; }
+
         public bool IsAutoPlay { get; set; }
 
         public string ManualPlayUrl { get; set; }
@@ -42,6 +52,11 @@ namespace BiliLite.Models.Common.Player
         public string Referer { get; set; }
 
         public bool IsLocal { get; set; }
+
+        /// <summary>
+        /// 仅播放音频：不加载视频流、不显示画面
+        /// </summary>
+        public bool AudioOnly { get; set; }
 
         public IDictionary<string, string> Headers { get; set; } = new Dictionary<string, string>();
 
