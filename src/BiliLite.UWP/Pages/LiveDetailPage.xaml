@@ -303,7 +303,7 @@
                         <danmaku:Danmaku x:Name="DanmuControl" />
                     </Grid>
                     <Grid Visibility="{x:Bind m_viewModel.ShowCanvas2D}" >
-                        <canvas:CanvasAnimatedControl x:Name="DanmakuCanvas" />
+                        <canvas:CanvasAnimatedControl x:Name="DanmakuCanvas" UseSharedDevice="True" />
                     </Grid>
                     <!--  亮度  -->
                     <Grid

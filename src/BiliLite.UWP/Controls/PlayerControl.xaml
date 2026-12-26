@@ -554,7 +554,7 @@
                         <danmaku:Danmaku x:Name="DanmuControl" />
                     </Grid>
                     <Grid>
-                        <canvas:CanvasAnimatedControl x:Name="DanmakuCanvas" />
+                        <canvas:CanvasAnimatedControl x:Name="DanmakuCanvas" UseSharedDevice="True" />
                     </Grid>
                     <Grid>
                         <!--  DirectX 引擎的宿主：引擎自己会往里放一个铺满的 SwapChainPanel  -->

@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,10 +17,12 @@ namespace BiliLite.Services
 {
     public class FrostMasterDanmakuController : IDanmakuController
     {
+        private static readonly ILogger _logger = GlobalLogger.FromCurrentType();
         private readonly IMapper m_mapper;
         private CanvasAnimatedControl m_danmakuCanvas;
         private DanmakuFrostMaster m_danmakuMaster;
         private List<DanmakuItem> m_danmakuItems;
+        private bool m_disposed;
 
         public FrostMasterDanmakuController(IMapper mapper)
         {
@@ -37,6 +40,7 @@ namespace BiliLite.Services
 
         public override void Init(FrameworkElement danmakuElement)
         {
+            m_disposed = false;
             m_danmakuCanvas = danmakuElement as CanvasAnimatedControl;
             m_danmakuMaster = new DanmakuFrostMaster(m_danmakuCanvas);
             m_danmakuMaster.SetAutoControlDensity(false);
@@ -51,6 +55,7 @@ namespace BiliLite.Services
 
         public override void Clear()
         {
+            if (m_disposed) return;
             m_danmakuMaster.Clear();
         }
 
@@ -173,16 +178,61 @@ namespace BiliLite.Services
 
         public override void Pause()
         {
+            if (m_disposed) return;
             m_danmakuMaster.Pause();
         }
 
         public override void Resume()
         {
+            if (m_disposed) return;
             m_danmakuMaster.Resume();
+        }
+
+        public override void Dispose()
+        {
+            if (m_disposed) return;
+            m_disposed = true;
+            try
+            {
+                m_danmakuMaster?.Stop();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("停止寒霜弹幕失败", ex);
+            }
+            try
+            {
+                m_danmakuMaster?.Close();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("关闭寒霜弹幕失败", ex);
+            }
+            try
+            {
+                m_danmakuMaster?.Clear();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("清理寒霜弹幕失败", ex);
+            }
+            try
+            {
+                if (m_danmakuCanvas != null)
+                {
+                    m_danmakuCanvas.Paused = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("暂停弹幕画布失败", ex);
+            }
+            m_danmakuItems = null;
         }
 
         public override void UpdateTime(long position)
         {
+            if (m_disposed) return;
             base.UpdateTime(position);
             m_danmakuMaster.UpdateTime((uint)position * 1000);
         }
