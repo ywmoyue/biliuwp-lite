@@ -191,39 +191,78 @@ namespace BiliLite.Player
         {
             ReloadConfig();
             var urls = m_realPlayInfo.PlayUrls;
-            if (urls.HlsUrls == null && urls.FlvUrls == null)
+            if (urls.HlsUrls == null && urls.FlvUrls == null && urls.AudioHlsUrls == null && urls.AudioFlvUrls == null)
             {
                 EmitError(PlayerError.PlayerErrorCode.PlayUrlError, "获取播放地址失败", PlayerError.RetryStrategy.NoRetry);
+                return;
             }
+
+            var hasAudioStream = HasAudioOnlyStream(urls);
+            var useAudioOnly = m_realPlayInfo.AudioOnly && hasAudioStream;
+            var hlsUrls = useAudioOnly ? urls.AudioHlsUrls : urls.HlsUrls;
+            var flvUrls = useAudioOnly ? urls.AudioFlvUrls : urls.FlvUrls;
 
             var defaultPlayerMode = m_playerConfig.PlayMode;
             var selectRouteLine = m_playerConfig.SelectedRouteLine;
             var url = "";
             var manualUrl = m_realPlayInfo.ManualPlayUrl;
 
-            if (!string.IsNullOrEmpty(manualUrl) && SettingService.GetValue(SettingConstants.Live.LOW_DELAY_MODE, SettingConstants.Live.DEFAULT_LOW_DELAY_MODE))
+            if (!useAudioOnly && !string.IsNullOrEmpty(manualUrl) && SettingService.GetValue(SettingConstants.Live.LOW_DELAY_MODE, SettingConstants.Live.DEFAULT_LOW_DELAY_MODE))
             {
                 url = manualUrl;
             }
             else
             {
-                if (defaultPlayerMode == LivePlayerMode.Hls)
-                {
-                    url = (urls.HlsUrls != null && selectRouteLine < urls.HlsUrls.Count) ? urls.HlsUrls[selectRouteLine].Url : urls.FlvUrls[selectRouteLine].Url;
-                }
-                else
-                {
-                    url = (urls.FlvUrls != null && selectRouteLine < urls.FlvUrls.Count) ? urls.FlvUrls[selectRouteLine].Url : urls.HlsUrls[selectRouteLine].Url;
-                }
-                url ??= urls.FlvUrls.FirstOrDefault(x => x.Url != null).Url; // 不论如何是有flv流的
+                url = PickStreamUrl(hlsUrls, flvUrls, defaultPlayerMode, selectRouteLine);
+                url ??= flvUrls?.FirstOrDefault(x => x.Url != null)?.Url
+                    ?? hlsUrls?.FirstOrDefault(x => x.Url != null)?.Url;
             }
 
+            if (string.IsNullOrEmpty(url))
+            {
+                EmitError(PlayerError.PlayerErrorCode.PlayUrlError, "获取播放地址失败", PlayerError.RetryStrategy.NoRetry);
+                return;
+            }
+
+            m_usingAudioOnlyStream = useAudioOnly;
             m_url = url;
 
             m_fFmpegMediaSource = await FFmpegMediaSource.CreateFromUriAsync(url, m_config);
             m_mediaPlayer.AutoPlay = true;
             m_mediaPlayer.Source = m_fFmpegMediaSource.CreateMediaPlaybackItem();
             await SetRate(m_rate);
+        }
+
+        private bool m_usingAudioOnlyStream;
+
+        private static bool HasAudioOnlyStream(RealPlayUrls urls)
+        {
+            return (urls?.AudioHlsUrls != null && urls.AudioHlsUrls.Count > 0)
+                || (urls?.AudioFlvUrls != null && urls.AudioFlvUrls.Count > 0);
+        }
+
+        private static string PickStreamUrl(
+            System.Collections.Generic.List<BasePlayUrlInfo> hlsUrls,
+            System.Collections.Generic.List<BasePlayUrlInfo> flvUrls,
+            LivePlayerMode mode,
+            int routeLine)
+        {
+            var primary = mode == LivePlayerMode.Hls ? hlsUrls : flvUrls;
+            var secondary = mode == LivePlayerMode.Hls ? flvUrls : hlsUrls;
+
+            if (primary != null && primary.Count > 0)
+            {
+                var idx = routeLine >= 0 && routeLine < primary.Count ? routeLine : 0;
+                return primary[idx].Url;
+            }
+
+            if (secondary != null && secondary.Count > 0)
+            {
+                var idx = routeLine >= 0 && routeLine < secondary.Count ? routeLine : 0;
+                return secondary[idx].Url;
+            }
+
+            return null;
         }
 
         public override async Task Buff()
@@ -277,16 +316,27 @@ namespace BiliLite.Player
         }
 
         /// <summary>
-        /// 直播是复用流，仅音频只隐藏画面，不能暂停（暂停会把声音一起停掉）。
+        /// 仅音频模式：有纯音频流地址时自动在纯音频流与普通复用流之间切换；
+        /// 无纯音频流地址时退化为仅隐藏画面（不暂停，避免声音中断）。
         /// </summary>
-        public override Task SetVideoEnable(bool enable)
+        public override async Task SetVideoEnable(bool enable)
         {
+            var audioOnly = !enable;
+            if (m_realPlayInfo != null)
+            {
+                m_realPlayInfo.AudioOnly = audioOnly;
+            }
+
+            var targetUseAudioStream = audioOnly && HasAudioOnlyStream(m_realPlayInfo?.PlayUrls);
+            if (targetUseAudioStream != m_usingAudioOnlyStream)
+            {
+                await Load();
+            }
+
             if (m_playerElement != null)
             {
                 m_playerElement.Visibility = enable ? Visibility.Visible : Visibility.Collapsed;
             }
-
-            return Task.CompletedTask;
         }
     }
 }

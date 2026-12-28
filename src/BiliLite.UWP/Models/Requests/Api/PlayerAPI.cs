@@ -82,13 +82,14 @@ namespace BiliLite.Models.Requests.Api
             return api;
         }
 
-        public ApiModel LivePlayUrl(string room_id, int qn = 0)
+        public ApiModel LivePlayUrl(string room_id, int qn = 0, bool onlyAudio = false)
         {
+            var onlyAudioParam = onlyAudio ? "&only_audio=1" : "";
             var api = new ApiModel()
             {
                 method = HttpMethods.Get,
                 baseUrl = $"https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo",
-                parameter = $"room_id={room_id}&qn={qn}&protocol=0,1&format=0,2&codec=0,1", //"cid={cid}&qn={qn}&platform=web"
+                parameter = $"room_id={room_id}&qn={qn}&protocol=0,1&format=0,2&codec=0,1{onlyAudioParam}", //"cid={cid}&qn={qn}&platform=web"
                 need_cookie = true
             };
             //api.parameter += ApiHelper.GetSign(api.parameter, ApiHelper.AndroidVideoKey);

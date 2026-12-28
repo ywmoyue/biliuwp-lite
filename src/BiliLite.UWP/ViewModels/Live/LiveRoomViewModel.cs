@@ -191,6 +191,12 @@ namespace BiliLite.ViewModels.Live
         [DoNotNotify]
         public List<BasePlayUrlInfo> FlvUrls { get; set; }
 
+        [DoNotNotify]
+        public List<BasePlayUrlInfo> AudioHlsUrls { get; set; }
+
+        [DoNotNotify]
+        public List<BasePlayUrlInfo> AudioFlvUrls { get; set; }
+
         public LiveWalletInfo WalletInfo { get; set; }
 
         public LiveInfoModel LiveInfo { get; set; }
@@ -521,59 +527,76 @@ namespace BiliLite.ViewModels.Live
             await LoadBag();
         }
 
-        private List<BasePlayUrlInfo> GetSpecialPlayUrls(LiveRoomPlayUrlModel liveRoomPlayUrlModel, string protocolName)
+        private List<BasePlayUrlInfo> GetSpecialPlayUrls(LiveRoomPlayUrlModel liveRoomPlayUrlModel, string protocolName, bool isAudioOnly = false)
         {
-            LiveRoomWebUrlStreamItemModel stream = null;
-            if (liveRoomPlayUrlModel.PlayUrlInfo.PlayUrl.Stream.Any(item => item.ProtocolName == protocolName))
-            {
-                stream = liveRoomPlayUrlModel.PlayUrlInfo.PlayUrl.Stream.FirstOrDefault(item => item.ProtocolName == protocolName);
-            }
-            else
+            var playUrl = liveRoomPlayUrlModel?.PlayUrlInfo?.PlayUrl;
+            var streams = playUrl?.Stream;
+            if (streams == null || !streams.Any(item => item.ProtocolName == protocolName))
             {
                 return null;
             }
 
-            var codecList = stream.Format[0].Codec;
+            var stream = streams.FirstOrDefault(item => item.ProtocolName == protocolName);
+            var codecList = stream?.Format?.FirstOrDefault()?.Codec;
+            if (codecList == null || codecList.Count == 0)
+            {
+                return null;
+            }
 
             var routeIndex = 1;
-            foreach (var item in codecList.SelectMany(codecItem => codecItem.UrlInfo))
+            foreach (var item in codecList.Where(c => c.UrlInfo != null).SelectMany(codecItem => codecItem.UrlInfo))
             {
                 item.Name = "线路" + routeIndex;
                 routeIndex++;
             }
 
             // 暂时不使用hevc流, 但无法保证avc流一定存在
-            var codec = codecList.Count > 1 ? codecList.FirstOrDefault(item => item.CodecName == "avc") : codecList[0];
+            var codec = (codecList.Count > 1 ? codecList.FirstOrDefault(item => item.CodecName == "avc") : codecList[0]) ?? codecList[0];
 
-            var acceptQnList = codec.AcceptQn;
-            Qualites ??= liveRoomPlayUrlModel.PlayUrlInfo.PlayUrl.GQnDesc.Where(item => acceptQnList.Contains(item.Qn)).ToList();
-            Qualites = [.. Qualites.OrderBy(x => x.Qn)];
-            CurrentQn = liveRoomPlayUrlModel.PlayUrlInfo.PlayUrl.GQnDesc.FirstOrDefault(x => x.Qn == codec.CurrentQn);
+            if (!isAudioOnly)
+            {
+                var acceptQnList = codec.AcceptQn;
+                var qnDescList = playUrl.GQnDesc;
+                if (qnDescList != null && acceptQnList != null)
+                {
+                    Qualites ??= qnDescList.Where(item => acceptQnList.Contains(item.Qn)).ToList();
+                    Qualites = [.. Qualites.OrderBy(x => x.Qn)];
+                    CurrentQn = qnDescList.FirstOrDefault(x => x.Qn == codec.CurrentQn);
+                }
+            }
+
+            if (codec.UrlInfo == null || codec.UrlInfo.Count == 0)
+            {
+                return null;
+            }
 
             var urlList = codec.UrlInfo.Select(urlInfo => new BasePlayUrlInfo
             { Url = urlInfo.Host + codec.BaseUrl + urlInfo.Extra, Name = urlInfo.Name }).ToList();
 
-            var regex = new Regex(@"live_\d+_\d+\.flv");
-            foreach (var item in urlList)
+            if (!isAudioOnly)
             {
-                if (regex.IsMatch(item.Url))
+                var regex = new Regex(@"live_\d+_\d+\.flv");
+                foreach (var item in urlList)
                 {
-                    SetManualPlayUrl?.Invoke(this, item.Url);
-                    break;
+                    if (regex.IsMatch(item.Url))
+                    {
+                        SetManualPlayUrl?.Invoke(this, item.Url);
+                        break;
+                    }
                 }
             }
 
             return urlList;
         }
 
-        private List<BasePlayUrlInfo> GetHlsPlayUrls(LiveRoomPlayUrlModel liveRoomPlayUrlModel)
+        private List<BasePlayUrlInfo> GetHlsPlayUrls(LiveRoomPlayUrlModel liveRoomPlayUrlModel, bool isAudioOnly = false)
         {
-            return GetSpecialPlayUrls(liveRoomPlayUrlModel, "http_hls");
+            return GetSpecialPlayUrls(liveRoomPlayUrlModel, "http_hls", isAudioOnly);
         }
 
-        private List<BasePlayUrlInfo> GetFlvPlayUrls(LiveRoomPlayUrlModel liveRoomPlayUrlModel)
+        private List<BasePlayUrlInfo> GetFlvPlayUrls(LiveRoomPlayUrlModel liveRoomPlayUrlModel, bool isAudioOnly = false)
         {
-            return GetSpecialPlayUrls(liveRoomPlayUrlModel, "http_stream");
+            return GetSpecialPlayUrls(liveRoomPlayUrlModel, "http_stream", isAudioOnly);
         }
 
         private async Task<bool> JoinRedPocketLotteryRequest(long uid, int room_id, long ruid, int lot_id)
@@ -690,7 +713,11 @@ namespace BiliLite.ViewModels.Live
             try
             {
                 Loading = true;
-                var results = await m_playerApi.LivePlayUrl(roomId.ToString(), qn).Request();
+                var normalTask = m_playerApi.LivePlayUrl(roomId.ToString(), qn).Request();
+                var audioTask = m_playerApi.LivePlayUrl(roomId.ToString(), qn, onlyAudio: true).Request();
+                await Task.WhenAll(normalTask, audioTask);
+
+                var results = await normalTask;
                 if (!results.status)
                 {
                     throw new CustomizedErrorException(results.message);
@@ -704,6 +731,27 @@ namespace BiliLite.ViewModels.Live
 
                 HlsUrls = GetHlsPlayUrls(data.data);
                 FlvUrls = GetFlvPlayUrls(data.data);
+
+                AudioHlsUrls = null;
+                AudioFlvUrls = null;
+                try
+                {
+                    var audioResults = await audioTask;
+                    if (audioResults.status)
+                    {
+                        var audioData = await audioResults.GetJson<ApiDataModel<LiveRoomPlayUrlModel>>();
+                        if (audioData.success && audioData.data != null)
+                        {
+                            AudioHlsUrls = GetHlsPlayUrls(audioData.data, isAudioOnly: true);
+                            AudioFlvUrls = GetFlvPlayUrls(audioData.data, isAudioOnly: true);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn($"读取直播纯音频地址失败，将回退为隐藏画面模式: {ex.Message}");
+                }
+
                 ChangedPlayUrl?.Invoke(this, null);
             }
             catch (Exception ex)

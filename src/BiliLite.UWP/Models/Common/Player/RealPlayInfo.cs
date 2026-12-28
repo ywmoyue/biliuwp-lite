@@ -83,5 +83,15 @@ namespace BiliLite.Models.Common.Player
         public List<BasePlayUrlInfo> HlsUrls { get; set; }
 
         public List<BasePlayUrlInfo> FlvUrls { get; set; }
+
+        /// <summary>
+        /// 直播纯音频 HLS 流（only_audio=1）
+        /// </summary>
+        public List<BasePlayUrlInfo> AudioHlsUrls { get; set; }
+
+        /// <summary>
+        /// 直播纯音频 FLV 流（only_audio=1）
+        /// </summary>
+        public List<BasePlayUrlInfo> AudioFlvUrls { get; set; }
     }
 }

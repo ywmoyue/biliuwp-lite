@@ -17,6 +17,7 @@ public class LiveMpegtsPlayer : ISubPlayer, ISubWebPlayer
     private PlayerConfig m_playerConfig;
     private string m_url;
     private double m_position;
+    private bool m_usingAudioOnlyStream;
 
     public LiveMpegtsPlayer(PlayerConfig playerConfig, MpegtsPlayerControl playerControl)
     {
@@ -62,15 +63,19 @@ public class LiveMpegtsPlayer : ISubPlayer, ISubWebPlayer
     public override async Task Load()
     {
         var urls = m_realPlayInfo.PlayUrls;
+        var useAudioOnly = m_realPlayInfo.AudioOnly && urls?.AudioFlvUrls != null && urls.AudioFlvUrls.Count > 0;
+        var targetUrls = useAudioOnly ? urls.AudioFlvUrls : urls?.FlvUrls;
+
         // Mpegts 不支持 hls流
-        if (urls.FlvUrls == null)
+        if (targetUrls == null || targetUrls.Count == 0)
         {
-            if (urls.HlsUrls != null)
+            if ((useAudioOnly && urls?.AudioHlsUrls?.Count > 0) || urls?.HlsUrls != null)
             {
                 EmitError(PlayerError.PlayerErrorCode.NeedUseOtherPlayerError, "需要切换其他播放器", PlayerError.RetryStrategy.Normal);
                 return;
             }
             EmitError(PlayerError.PlayerErrorCode.PlayUrlError, "获取播放地址失败", PlayerError.RetryStrategy.NoRetry);
+            return;
         }
 
         var defaultPlayerMode = m_playerConfig.PlayMode;
@@ -78,16 +83,18 @@ public class LiveMpegtsPlayer : ISubPlayer, ISubWebPlayer
         var url = "";
         var manualUrl = m_realPlayInfo.ManualPlayUrl;
 
-        if (!string.IsNullOrEmpty(manualUrl) && SettingService.GetValue(SettingConstants.Live.LOW_DELAY_MODE,
+        if (!useAudioOnly && !string.IsNullOrEmpty(manualUrl) && SettingService.GetValue(SettingConstants.Live.LOW_DELAY_MODE,
                 SettingConstants.Live.DEFAULT_LOW_DELAY_MODE))
         {
             url = manualUrl;
         }
         else
         {
-            url = urls.FlvUrls[selectRouteLine].Url;
+            var safeIndex = selectRouteLine >= 0 && selectRouteLine < targetUrls.Count ? selectRouteLine : 0;
+            url = targetUrls[safeIndex].Url;
         }
 
+        m_usingAudioOnlyStream = useAudioOnly;
         m_url = url;
 
         await m_playerControl.LoadLiveUrl(m_url, defaultPlayerMode.ToString());
@@ -137,8 +144,8 @@ public class LiveMpegtsPlayer : ISubPlayer, ISubWebPlayer
     }
 
     /// <summary>
-    /// 直播是复用流（音频与视频在同一路流里），无法只拉音频，
-    /// 因此仅音频只切换画面显示，不重载播放器、不暂停，避免直播流重连。
+    /// 仅音频模式：有纯音频流地址时自动在纯音频流与普通复用流之间切换；
+    /// 无纯音频流地址时退化为只切换画面显示。
     /// </summary>
     public override async Task SetVideoEnable(bool enable)
     {
@@ -147,7 +154,20 @@ public class LiveMpegtsPlayer : ISubPlayer, ISubWebPlayer
             return;
         }
 
-        await m_playerControl.SetAudioOnly(!enable);
+        var audioOnly = !enable;
+        if (m_realPlayInfo != null)
+        {
+            m_realPlayInfo.AudioOnly = audioOnly;
+        }
+
+        var hasAudioStream = m_realPlayInfo?.PlayUrls?.AudioFlvUrls != null && m_realPlayInfo.PlayUrls.AudioFlvUrls.Count > 0;
+        var targetUseAudioStream = audioOnly && hasAudioStream;
+        if (targetUseAudioStream != m_usingAudioOnlyStream)
+        {
+            await Load();
+        }
+
+        await m_playerControl.SetAudioOnly(audioOnly);
     }
 
     private async Task StopCore()
