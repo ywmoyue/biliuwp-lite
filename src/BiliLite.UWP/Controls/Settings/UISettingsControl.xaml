@@ -124,6 +124,33 @@
                 </controls:SettingsCard>
 
                 <controls:SettingsCard
+                    x:Name="SCTransparentTitleBarOnly"
+                    Description="仅在标题栏、选项卡栏与首页菜单栏显示透明效果，内容区保持不透明以提升阅读性"
+                    Header="仅标题栏与菜单栏/选项卡透明"
+                    IsEnabled="{x:Bind m_UISettingsControlViewModel.EnableMicaBackground, Mode=OneWay}">
+                    <controls:SettingsCard.HeaderIcon>
+                        <font:FontAwesome Icon="Solid_WindowMaximize" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ToggleSwitch
+                        x:Name="SwitchTransparentTitleBarOnly"
+                        Margin="0,-5,-88,-5"
+                        Style="{StaticResource DefaultToggleSwitchStyle}" />
+                </controls:SettingsCard>
+
+                <controls:SettingsCard
+                    x:Name="SCTitleBarAccentColor"
+                    Description="在标题栏与选项卡栏显示当前应用的强调色彩"
+                    Header="为标题栏添加颜色">
+                    <controls:SettingsCard.HeaderIcon>
+                        <font:FontAwesome Icon="Solid_PaintRoller" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ToggleSwitch
+                        x:Name="SwitchTitleBarAccentColor"
+                        Margin="0,-5,-88,-5"
+                        Style="{StaticResource DefaultToggleSwitchStyle}" />
+                </controls:SettingsCard>
+
+                <controls:SettingsCard
                     x:Name="SCFontFamily"
                     Description="实验性功能，覆盖范围可能不完整；重启应用生效，留空为系统默认字体"
                     Header="界面字体（实验性）">

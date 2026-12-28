@@ -21,10 +21,18 @@
             <SolidColorBrush x:Key="ChatBorderColor" Color="{ThemeResource CardColor}" />
 
             <Color x:Key="NoTapGridBackground">#FFF9F9F9</Color>
-            <Color x:Key="TabViewRightContentPresenterColor">#1A333333</Color>
+            <SolidColorBrush x:Key="TabViewRightContentPresenterColor" Color="#1A333333" />
             <Color x:Key="TabViewTabContainerGridColor">#1A333333</Color>
-            <Color x:Key="TabViewLayoutRootBackground">#1A333333</Color>
+            <SolidColorBrush x:Key="TabViewLayoutRootBackground" Color="#1A333333" />
             <SolidColorBrush x:Key="TabViewItemHeaderBackgroundNormal" Color="Transparent" />
+
+            <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="TitleBarForegroundBrush" Color="#FF000000" />
+            <SolidColorBrush x:Key="TitleBarTabUnselectedForegroundBrush" Color="#CC000000" />
+            <SolidColorBrush x:Key="TitleBarButtonHoverBackgroundBrush" Color="#14000000" />
+            <SolidColorBrush x:Key="TitleBarButtonPressedBackgroundBrush" Color="#24000000" />
+            <SolidColorBrush x:Key="TitleBarTabStripBackgroundBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="HomePageBackgroundBrush" Color="Transparent" />
 
             <AcrylicBrush
                 x:Key="PlayerControlAcrylicBrush"
@@ -60,10 +68,18 @@
             <SolidColorBrush x:Key="ChatBorderColor" Color="Gray" />
 
             <Color x:Key="NoTapGridBackground">#FF282828</Color>
-            <Color x:Key="TabViewRightContentPresenterColor">#1ACFCFCF</Color>
+            <SolidColorBrush x:Key="TabViewRightContentPresenterColor" Color="#1ACFCFCF" />
             <Color x:Key="TabViewTabContainerGridColor">#1ACFCFCF</Color>
-            <Color x:Key="TabViewLayoutRootBackground">#1ACFCFCF</Color>
+            <SolidColorBrush x:Key="TabViewLayoutRootBackground" Color="#1ACFCFCF" />
             <SolidColorBrush x:Key="TabViewItemHeaderBackgroundNormal" Color="Transparent" />
+
+            <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="TitleBarForegroundBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="TitleBarTabUnselectedForegroundBrush" Color="#CCFFFFFF" />
+            <SolidColorBrush x:Key="TitleBarButtonHoverBackgroundBrush" Color="#14FFFFFF" />
+            <SolidColorBrush x:Key="TitleBarButtonPressedBackgroundBrush" Color="#24FFFFFF" />
+            <SolidColorBrush x:Key="TitleBarTabStripBackgroundBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="HomePageBackgroundBrush" Color="Transparent" />
 
             <AcrylicBrush
                 x:Key="PlayerControlAcrylicBrush"

@@ -462,6 +462,30 @@ namespace BiliLite.Models.Common
             public const bool DEFAULT_ENABLE_MICA_BACKGROUND_SOURCE = true;
 
             /// <summary>
+            /// 是否在标题栏和选项卡栏显示当前应用的主题色
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string ENABLE_TITLE_BAR_ACCENT_COLOR = "EnableTitleBarAccentColor";
+
+            /// <summary>
+            /// 默认不在标题栏显示主题色
+            /// </summary>
+            [SettingDefaultValue]
+            public const bool DEFAULT_ENABLE_TITLE_BAR_ACCENT_COLOR = false;
+
+            /// <summary>
+            /// 是否仅在标题栏与菜单栏/选项卡上显示透明效果（内容区保持不透明）
+            /// </summary>
+            [SettingKey(typeof(bool))]
+            public const string TRANSPARENT_TITLE_BAR_ONLY = "TransparentTitleBarOnly";
+
+            /// <summary>
+            /// 默认全局应用背景透明材质
+            /// </summary>
+            [SettingDefaultValue]
+            public const bool DEFAULT_TRANSPARENT_TITLE_BAR_ONLY = false;
+
+            /// <summary>
             /// 是否显示网页链接原文
             /// </summary>
             [SettingKey(typeof(bool))]
