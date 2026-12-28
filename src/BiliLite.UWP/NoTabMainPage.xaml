@@ -12,13 +12,68 @@
     Loaded="NoTabMainPage_OnLoaded"
     mc:Ignorable="d">
 
+    <Page.Resources>
+        <Style x:Key="TitleBarNavButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter
+                            x:Name="ContentPresenter"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            ContentTransitions="{TemplateBinding ContentTransitions}"
+                            Foreground="{TemplateBinding Foreground}">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal" />
+                                    <VisualState x:Name="PointerOver">
+                                        <Storyboard>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarButtonHoverBackgroundBrush}" />
+                                            </ObjectAnimationUsingKeyFrames>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarForegroundBrush}" />
+                                            </ObjectAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </VisualState>
+                                    <VisualState x:Name="Pressed">
+                                        <Storyboard>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarButtonPressedBackgroundBrush}" />
+                                            </ObjectAnimationUsingKeyFrames>
+                                            <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
+                                                <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarForegroundBrush}" />
+                                            </ObjectAnimationUsingKeyFrames>
+                                        </Storyboard>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                        </ContentPresenter>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Page.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition />
         </Grid.RowDefinitions>
 
-        <local:NewInstanceFrame x:Name="frame" Grid.Row="1" />
+        <local:NewInstanceFrame
+            x:Name="frame"
+            Grid.Row="1"
+            Background="{ThemeResource PageBackgroundMicaBrush}" />
 
         <Grid
             x:Name="gridViewer"
@@ -37,7 +92,7 @@
         <Grid
             x:Name="MainWindowsTitleBar"
             Height="32"
-            Background="Transparent">
+            Background="{ThemeResource TitleBarBackgroundBrush}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -48,9 +103,9 @@
                 Width="48"
                 Height="32"
                 Margin="0,-4"
-                Background="Transparent"
-                BorderThickness="0"
                 Click="btnBack_Click"
+                Foreground="{ThemeResource TitleBarForegroundBrush}"
+                Style="{StaticResource TitleBarNavButtonStyle}"
                 Visibility="Visible">
                 <FontIcon
                     FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -58,19 +113,19 @@
                     Glyph="&#xE0A6;" />
             </Button>
             <Button
-        x:Name="btnHome"
-        Grid.Column="1"
-        Width="48"
-        Height="32"
-        Margin="0,-4"
-        Background="Transparent"
-        BorderThickness="0"
-        Click="btnHome_Click"
-        Visibility="Collapsed">
+                x:Name="btnHome"
+                Grid.Column="1"
+                Width="48"
+                Height="32"
+                Margin="0,-4"
+                Click="btnHome_Click"
+                Foreground="{ThemeResource TitleBarForegroundBrush}"
+                Style="{StaticResource TitleBarNavButtonStyle}"
+                Visibility="Collapsed">
                 <FontIcon
-            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-            FontSize="14"
-            Glyph="&#xE10F;" />
+                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                    FontSize="14"
+                    Glyph="&#xE10F;" />
             </Button>
             <Border
                 x:Name="TitleBar"
@@ -79,7 +134,8 @@
                 <TextBlock
                     x:Name="txtTitle"
                     Margin="12,0"
-                    VerticalAlignment="Center">
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TitleBarForegroundBrush}">
                     哔哩哔哩 UWP
                 </TextBlock>
             </Border>

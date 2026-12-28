@@ -463,6 +463,30 @@ namespace BiliLite.Controls.Settings
                         x.Value == m_UISettingsControlViewModel.MicaBackgroundSource);
             };
 
+            // 仅标题栏与菜单栏/选项卡透明
+            SwitchTransparentTitleBarOnly.IsOn = SettingService.GetValue(
+                SettingConstants.UI.TRANSPARENT_TITLE_BAR_ONLY,
+                SettingConstants.UI.DEFAULT_TRANSPARENT_TITLE_BAR_ONLY);
+            SwitchTransparentTitleBarOnly.Loaded += (sender, e) =>
+            {
+                SwitchTransparentTitleBarOnly.Toggled += (obj, args) =>
+                {
+                    m_themeService.SetTransparentTitleBarOnly(SwitchTransparentTitleBarOnly.IsOn);
+                };
+            };
+
+            // 为标题栏添加颜色
+            SwitchTitleBarAccentColor.IsOn = SettingService.GetValue(
+                SettingConstants.UI.ENABLE_TITLE_BAR_ACCENT_COLOR,
+                SettingConstants.UI.DEFAULT_ENABLE_TITLE_BAR_ACCENT_COLOR);
+            SwitchTitleBarAccentColor.Loaded += (sender, e) =>
+            {
+                SwitchTitleBarAccentColor.Toggled += (obj, args) =>
+                {
+                    m_themeService.SetTitleBarAccentColor(SwitchTitleBarAccentColor.IsOn);
+                };
+            };
+
             //界面字体
             txtUIFontFamily.Text = SettingService.GetValue(SettingConstants.UI.FONT_FAMILY, "");
             txtUIFontFamily.ItemsSource = GetSystemFontFamilies();

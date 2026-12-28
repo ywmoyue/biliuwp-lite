@@ -132,7 +132,7 @@ namespace BiliLite
                 }
                 else
                 {
-                    LogUnhandledExceptionDetail(e.Exception);
+                    LogUnhandledExceptionDetail(e.Exception, e.Message);
                     logger.Log("程序运行出现错误", LogType.Error, e.Exception);
                     NotificationShowExtensions.ShowMessageToast("程序出现一个错误，已记录");
                 }
@@ -148,11 +148,11 @@ namespace BiliLite
         /// “Value does not fall within the expected range.”）投成没有托管堆栈的异常，
         /// 原来只记 Message 无法判断是哪一层抛的，这里补上 HResult、异常类型和堆栈有无。
         /// </summary>
-        private static void LogUnhandledExceptionDetail(Exception ex)
+        private static void LogUnhandledExceptionDetail(Exception ex, string eventMessage = null)
         {
             if (ex == null)
             {
-                logger.Error("未处理异常详情: Exception 为 null");
+                logger.Error($"未处理异常详情: Exception 为 null, EventMessage={eventMessage}");
                 return;
             }
 
@@ -161,7 +161,7 @@ namespace BiliLite
                 logger.Error(
                     $"未处理异常详情: HResult=0x{ex.HResult:X8}({ex.HResult}), Type={ex.GetType().FullName}, " +
                     $"HasStackTrace={!string.IsNullOrEmpty(ex.StackTrace)}, Source={ex.Source}, TargetSite={ex.TargetSite?.Name}, " +
-                    $"Inner={ex.InnerException?.GetType().Name}:{ex.InnerException?.Message}");
+                    $"Inner={ex.InnerException?.GetType().Name}:{ex.InnerException?.Message}, EventMessage={eventMessage}");
             }
             catch (Exception logEx)
             {
@@ -266,10 +266,11 @@ namespace BiliLite
                 // 窗口激活后按保存的应用视图尺寸精确校正一次,避免启动偏好与窗口边界语义不一致导致高度偏差
                 windowSizeService.ApplySavedWindowSize();
 
-                themeService.InitTitleBar();
                 themeService.InitAccentColor();
-                themeService.InitMicaBrushBackgroundSource();
                 themeService.InitPageBackgroundColor();
+                themeService.InitMicaBrushBackgroundSource();
+                themeService.InitTitleBar();
+                themeService.RefreshTheme();
                 //themeService.InitStyle();
 
 #if !DEBUG

@@ -25,7 +25,10 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Grid x:Name="TabContainerGrid" XYFocusKeyboardNavigation="Enabled">
+                        <Grid
+                            x:Name="TabContainerGrid"
+                            Background="{ThemeResource TitleBarTabStripBackgroundBrush}"
+                            XYFocusKeyboardNavigation="Enabled">
 
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition x:Name="LeftContentColumn" Width="Auto" />
@@ -53,6 +56,7 @@
                             <ContentPresenter
                                 x:Name="LeftContentPresenter"
                                 Grid.Column="0"
+                                Background="{ThemeResource TabViewRightContentPresenterColor}"
                                 Content="{TemplateBinding TabStripHeader}"
                                 ContentTemplate="{TemplateBinding TabStripHeaderTemplate}" />
 
@@ -80,6 +84,7 @@
                                     Command="{TemplateBinding AddTabButtonCommand}"
                                     CommandParameter="{TemplateBinding AddTabButtonCommandParameter}"
                                     Content="&#xE710;"
+                                    Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                     HighContrastAdjustment="None"
                                     IsTextScaleFactorEnabled="False"
                                     Style="{ThemeResource TabViewButtonStyle}" />
@@ -206,7 +211,7 @@
                                 <ContentControl
                                     x:Name="IconControl"
                                     Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TabViewTemplateSettings.IconElement}"
-                                    Foreground="{ThemeResource TabViewItemIconForeground}"
+                                    Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                     HighContrastAdjustment="None"
                                     IsTabStop="False" />
                             </Viewbox>
@@ -228,7 +233,7 @@
                                 ContentTransitions="{TemplateBinding ContentTransitions}"
                                 FontSize="{ThemeResource TabViewItemHeaderFontSize}"
                                 FontWeight="{TemplateBinding FontWeight}"
-                                Foreground="{ThemeResource TabViewItemHeaderForeground}"
+                                Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                 HighContrastAdjustment="None"
                                 OpticalMarginAlignment="TrimSideBearings" />
 
@@ -237,6 +242,7 @@
                                 Grid.Column="2"
                                 Margin="0,0,-8,0"
                                 Content="&#xE711;"
+                                Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                 HighContrastAdjustment="None"
                                 IsTabStop="False"
                                 IsTextScaleFactorEnabled="False"
@@ -253,21 +259,21 @@
 
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPointerOver}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPointerOver}" />
-                                        <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPointerOver}" />
+                                        <Setter Target="TabContainer.Background" Value="{ThemeResource TitleBarButtonHoverBackgroundBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
+                                        <Setter Target="IconControl.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonBackground}" />
-                                        <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonForeground}" />
+                                        <Setter Target="CloseButton.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
 
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPressed}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPressed}" />
-                                        <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPressed}" />
+                                        <Setter Target="TabContainer.Background" Value="{ThemeResource TitleBarButtonPressedBackgroundBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
+                                        <Setter Target="IconControl.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonBackground}" />
-                                        <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonForeground}" />
+                                        <Setter Target="CloseButton.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
 
@@ -584,7 +590,7 @@
                                 <ContentControl
                                     x:Name="IconControl"
                                     Content="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TabViewTemplateSettings.IconElement}"
-                                    Foreground="{ThemeResource TabViewItemIconForeground}"
+                                    Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                     HighContrastAdjustment="None"
                                     IsTabStop="False" />
                             </Viewbox>
@@ -600,7 +606,7 @@
                                 ContentTransitions="{TemplateBinding ContentTransitions}"
                                 FontSize="{ThemeResource TabViewItemHeaderFontSize}"
                                 FontWeight="{TemplateBinding FontWeight}"
-                                Foreground="{ThemeResource TabViewItemHeaderForeground}"
+                                Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                 HighContrastAdjustment="None"
                                 OpticalMarginAlignment="TrimSideBearings" />
 
@@ -610,6 +616,7 @@
                                 Grid.Column="2"
                                 Margin="0,0,8,0"
                                 Content="&#xE768;"
+                                Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                 HighContrastAdjustment="None"
                                 IsTabStop="False"
                                 IsTextScaleFactorEnabled="False"
@@ -622,6 +629,7 @@
                                 Grid.Column="3"
                                 Margin="0,0,-8,0"
                                 Content="&#xE711;"
+                                Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                 HighContrastAdjustment="None"
                                 IsTabStop="False"
                                 IsTextScaleFactorEnabled="False"
@@ -653,25 +661,25 @@
 
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPointerOver}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPointerOver}" />
-                                        <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPointerOver}" />
+                                        <Setter Target="TabContainer.Background" Value="{ThemeResource TitleBarButtonHoverBackgroundBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
+                                        <Setter Target="IconControl.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         <Setter Target="PlayButton.Background" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonBackground}" />
-                                        <Setter Target="PlayButton.Foreground" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonForeground}" />
+                                        <Setter Target="PlayButton.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonBackground}" />
-                                        <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPointerOverCloseButtonForeground}" />
+                                        <Setter Target="CloseButton.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
 
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="TabContainer.Background" Value="{ThemeResource TabViewItemHeaderBackgroundPressed}" />
-                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TabViewItemHeaderForegroundPressed}" />
-                                        <Setter Target="IconControl.Foreground" Value="{ThemeResource TabViewItemIconForegroundPressed}" />
+                                        <Setter Target="TabContainer.Background" Value="{ThemeResource TitleBarButtonPressedBackgroundBrush}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
+                                        <Setter Target="IconControl.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         <Setter Target="PlayButton.Background" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonBackground}" />
-                                        <Setter Target="PlayButton.Foreground" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonForeground}" />
+                                        <Setter Target="PlayButton.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         <Setter Target="CloseButton.Background" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonBackground}" />
-                                        <Setter Target="CloseButton.Foreground" Value="{ThemeResource TabViewItemHeaderPressedCloseButtonForeground}" />
+                                        <Setter Target="CloseButton.Foreground" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
 
@@ -1005,6 +1013,7 @@
                                         x:Name="ScrollDecreaseButton"
                                         AutomationProperties.AccessibilityView="Raw"
                                         Delay="50"
+                                        Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                         HighContrastAdjustment="None"
                                         Interval="100"
                                         Style="{ThemeResource TabViewScrollButtonStyle}">
@@ -1024,6 +1033,7 @@
                                         x:Name="ScrollIncreaseButton"
                                         AutomationProperties.AccessibilityView="Raw"
                                         Delay="50"
+                                        Foreground="{ThemeResource TitleBarTabUnselectedForegroundBrush}"
                                         HighContrastAdjustment="None"
                                         Interval="100"
                                         Style="{ThemeResource TabViewScrollButtonStyle}">
@@ -1075,27 +1085,28 @@
                         CornerRadius="{TemplateBinding CornerRadius}"
                         FontFamily="{TemplateBinding FontFamily}"
                         FontSize="{TemplateBinding FontSize}"
-                        FontWeight="{TemplateBinding FontWeight}">
+                        FontWeight="{TemplateBinding FontWeight}"
+                        Foreground="{TemplateBinding Foreground}">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <Storyboard>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewButtonBackgroundPointerOver}" />
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarButtonHoverBackgroundBrush}" />
                                         </ObjectAnimationUsingKeyFrames>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewButtonForegroundPointerOver}" />
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         </ObjectAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewButtonBackgroundPressed}" />
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarButtonPressedBackgroundBrush}" />
                                         </ObjectAnimationUsingKeyFrames>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewButtonForegroundPressed}" />
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         </ObjectAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
@@ -1148,18 +1159,12 @@
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewItemHeaderCloseButtonBackgroundPointerOver}" />
                                         </ObjectAnimationUsingKeyFrames>
-                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewItemHeaderCloseButtonForegroundPointerOver}" />
-                                        </ObjectAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
                                             <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewItemHeaderCloseButtonBackgroundPressed}" />
-                                        </ObjectAnimationUsingKeyFrames>
-                                        <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewItemHeaderCloseButtonForegroundPressed}" />
                                         </ObjectAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
@@ -1195,7 +1200,8 @@
                         CornerRadius="{TemplateBinding CornerRadius}"
                         FontFamily="{TemplateBinding FontFamily}"
                         FontSize="{TemplateBinding FontSize}"
-                        FontWeight="{TemplateBinding FontWeight}">
+                        FontWeight="{TemplateBinding FontWeight}"
+                        Foreground="{TemplateBinding Foreground}">
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
@@ -1203,10 +1209,10 @@
                                 <VisualState x:Name="PointerOver">
                                     <Storyboard>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewButtonBackgroundPointerOver}" />
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarButtonHoverBackgroundBrush}" />
                                         </ObjectAnimationUsingKeyFrames>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewButtonForegroundPointerOver}" />
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         </ObjectAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>
@@ -1214,10 +1220,10 @@
                                 <VisualState x:Name="Pressed">
                                     <Storyboard>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Background">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewButtonBackgroundPressed}" />
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarButtonPressedBackgroundBrush}" />
                                         </ObjectAnimationUsingKeyFrames>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TabViewButtonForegroundPressed}" />
+                                            <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource TitleBarTabUnselectedForegroundBrush}" />
                                         </ObjectAnimationUsingKeyFrames>
                                     </Storyboard>
                                 </VisualState>

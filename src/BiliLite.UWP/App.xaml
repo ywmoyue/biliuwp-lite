@@ -8,6 +8,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Colors.xaml" />
                 <ResourceDictionary Source="Controls/Carousel/Carousel.xaml" />
                 <ResourceDictionary Source="Controls/HorizontalGridView/HorizontalGridView.xaml" />
                 <ResourceDictionary Source="Styles/AppBarButtonNoChevronStyle.xaml" />
@@ -17,7 +18,6 @@
                 <ResourceDictionary Source="Styles/Breakpoint.xaml" />
                 <ResourceDictionary Source="Styles/Converter.xaml" />
                 <ResourceDictionary Source="Styles/Fonts.xaml" />
-                <ResourceDictionary Source="Themes/Colors.xaml" />
                 <IsWin10:ResourceDictionary Source="Themes/Win10.xaml" />
                 <IsWin11:ResourceDictionary Source="Themes/Win11.xaml" />
             </ResourceDictionary.MergedDictionaries>
