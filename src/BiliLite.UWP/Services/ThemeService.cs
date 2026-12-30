@@ -138,13 +138,22 @@ namespace BiliLite.Services
 		/// </summary>
 		public void SetPageBackgroundColor(Color? color, bool isNeedRefreshTheme = true)
 		{
-			// 页面统一使用 PageBackgroundMicaBrush，替换主题字典里的笔刷即可覆盖所有页面
-			var brush = color.HasValue ? (object)new SolidColorBrush(color.Value) : null;
-			SetThemeResource("Light", "PageBackgroundMicaBrush", brush ?? m_lightPageBackgroundBrush);
-			SetThemeResource("Dark", "PageBackgroundMicaBrush", brush ?? m_darkPageBackgroundBrush);
+			if (color.HasValue)
+			{
+				SetNativeMicaEnabled(false);
+				var brush = new SolidColorBrush(color.Value);
+				// 页面统一使用 PageBackgroundMicaBrush，替换主题字典里的笔刷即可覆盖所有页面
+				SetThemeResource("Light", "PageBackgroundMicaBrush", brush);
+				SetThemeResource("Dark", "PageBackgroundMicaBrush", brush);
 
-			if (isNeedRefreshTheme)
-				RefreshTheme();
+				if (isNeedRefreshTheme)
+					RefreshTheme();
+				return;
+			}
+
+			var backgroundSource = (BackgroundSource)SettingService.GetValue<int>(SettingConstants.UI.MICA_BACKGROUND_SOURCE, SettingConstants.UI.DEFAULT_MICA_BACKGROUND_SOURCE);
+			var enableBackgroundSource = SettingService.GetValue(SettingConstants.UI.ENABLE_MICA_BACKGROUND_SOURCE, SettingConstants.UI.DEFAULT_ENABLE_MICA_BACKGROUND_SOURCE);
+			SetMicaBrushBackgroundSource(backgroundSource, !enableBackgroundSource);
 		}
 
 		private object GetPageBackgroundBrush(string themeKey)
@@ -226,8 +235,31 @@ namespace BiliLite.Services
 				RefreshTheme();
 		}
 
+		private void SetNativeMicaEnabled(bool enabled)
+		{
+			if (rootFrame?.Content is Control rootControl)
+			{
+				BackdropMaterial.SetApplyToRootOrPageBackground(rootControl, enabled);
+			}
+		}
+
 		public void SetMicaBrushBackgroundSource(BackgroundSource backgroundSource, bool alwaysUseFallback)
 		{
+			var useNativeMica = !alwaysUseFallback && backgroundSource == BackgroundSource.WallpaperBackdrop;
+			if (useNativeMica)
+			{
+				SetNativeMicaEnabled(true);
+				var transparentBrush = new SolidColorBrush(Colors.Transparent);
+				SetThemeResource("Light", "PageBackgroundMicaBrush", transparentBrush);
+				SetThemeResource("Dark", "PageBackgroundMicaBrush", transparentBrush);
+				RefreshTheme();
+				return;
+			}
+
+			SetNativeMicaEnabled(false);
+			SetThemeResource("Light", "PageBackgroundMicaBrush", m_lightPageBackgroundBrush);
+			SetThemeResource("Dark", "PageBackgroundMicaBrush", m_darkPageBackgroundBrush);
+
 			var updated = false;
 			foreach (var themeKey in new[] { "Light", "Dark" })
 			{
