@@ -168,7 +168,9 @@ namespace BiliLite.Services
 
 		public void SetTheme(ElementTheme theme)
 		{
-			m_theme = theme;
+			m_theme = theme == ElementTheme.Default
+				? (ElementTheme)(App.Current.RequestedTheme + 1)
+				: theme;
 			SettingService.SetValue(SettingConstants.UI.THEME, (int)theme);
 			rootFrame.RequestedTheme = theme switch
 			{
@@ -197,14 +199,19 @@ namespace BiliLite.Services
 
 		public void SetMicaBrushBackgroundSource(BackgroundSource backgroundSource, bool alwaysUseFallback)
 		{
-
-			// 查找PageBackgroundMicaBrush
-			if (DefaultThemeResource.TryGetValue("PageBackgroundMicaBrush", out var brush) &&
-				brush is BackdropMicaBrush micaBrush)
+			var updated = false;
+			foreach (var themeKey in new[] { "Light", "Dark" })
 			{
-				micaBrush.BackgroundSource = backgroundSource;
-				micaBrush.AlwaysUseFallback = alwaysUseFallback;
+				if (GetPageBackgroundBrush(themeKey) is BackdropMicaBrush micaBrush)
+				{
+					micaBrush.BackgroundSource = backgroundSource;
+					micaBrush.AlwaysUseFallback = alwaysUseFallback;
+					updated = true;
+				}
+			}
 
+			if (updated)
+			{
 				// 强制刷新UI以应用更改
 				RefreshTheme();
 			}
