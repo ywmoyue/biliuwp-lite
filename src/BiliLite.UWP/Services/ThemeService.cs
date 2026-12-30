@@ -181,16 +181,45 @@ namespace BiliLite.Services
 			InitTitleBar();
 		}
 
+		private static readonly string[] SystemAccentColorKeys =
+		{
+			"SystemAccentColor",
+			"SystemAccentColorLight1",
+			"SystemAccentColorLight2",
+			"SystemAccentColorLight3",
+			"SystemAccentColorDark1",
+			"SystemAccentColorDark2",
+			"SystemAccentColorDark3",
+		};
+
+		private static Color BlendColor(Color color, Color target, double amount)
+		{
+			return Color.FromArgb(
+				color.A,
+				(byte)Math.Round(color.R + (target.R - color.R) * amount),
+				(byte)Math.Round(color.G + (target.G - color.G) * amount),
+				(byte)Math.Round(color.B + (target.B - color.B) * amount));
+		}
+
 		public void SetColor(Color? color = null, bool isNeedRefreshTheme = true)
 		{
 			if (color.HasValue)
 			{
-				AccentThemeResource["SystemAccentColor"] = color;
+				var baseColor = color.Value;
+				AccentThemeResource["SystemAccentColor"] = baseColor;
+				AccentThemeResource["SystemAccentColorLight1"] = BlendColor(baseColor, Colors.White, 0.20);
+				AccentThemeResource["SystemAccentColorLight2"] = BlendColor(baseColor, Colors.White, 0.35);
+				AccentThemeResource["SystemAccentColorLight3"] = BlendColor(baseColor, Colors.White, 0.50);
+				AccentThemeResource["SystemAccentColorDark1"] = BlendColor(baseColor, Colors.Black, 0.15);
+				AccentThemeResource["SystemAccentColorDark2"] = BlendColor(baseColor, Colors.Black, 0.30);
+				AccentThemeResource["SystemAccentColorDark3"] = BlendColor(baseColor, Colors.Black, 0.45);
 			}
 			else
 			{
-				AccentThemeResource["SystemAccentColor"] = new UISettings().GetColorValue(UIColorType.Accent);
-				AccentThemeResource.Remove("SystemAccentColor");
+				foreach (var key in SystemAccentColorKeys)
+				{
+					AccentThemeResource.Remove(key);
+				}
 			}
 
 			if (isNeedRefreshTheme)
