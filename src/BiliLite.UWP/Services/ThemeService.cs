@@ -138,13 +138,22 @@ namespace BiliLite.Services
 		/// </summary>
 		public void SetPageBackgroundColor(Color? color, bool isNeedRefreshTheme = true)
 		{
-			// 页面统一使用 PageBackgroundMicaBrush，替换主题字典里的笔刷即可覆盖所有页面
-			var brush = color.HasValue ? (object)new SolidColorBrush(color.Value) : null;
-			SetThemeResource("Light", "PageBackgroundMicaBrush", brush ?? m_lightPageBackgroundBrush);
-			SetThemeResource("Dark", "PageBackgroundMicaBrush", brush ?? m_darkPageBackgroundBrush);
+			if (color.HasValue)
+			{
+				SetNativeMicaEnabled(false);
+				var brush = new SolidColorBrush(color.Value);
+				// 页面统一使用 PageBackgroundMicaBrush，替换主题字典里的笔刷即可覆盖所有页面
+				SetThemeResource("Light", "PageBackgroundMicaBrush", brush);
+				SetThemeResource("Dark", "PageBackgroundMicaBrush", brush);
 
-			if (isNeedRefreshTheme)
-				RefreshTheme();
+				if (isNeedRefreshTheme)
+					RefreshTheme();
+				return;
+			}
+
+			var backgroundSource = (BackgroundSource)SettingService.GetValue<int>(SettingConstants.UI.MICA_BACKGROUND_SOURCE, SettingConstants.UI.DEFAULT_MICA_BACKGROUND_SOURCE);
+			var enableBackgroundSource = SettingService.GetValue(SettingConstants.UI.ENABLE_MICA_BACKGROUND_SOURCE, SettingConstants.UI.DEFAULT_ENABLE_MICA_BACKGROUND_SOURCE);
+			SetMicaBrushBackgroundSource(backgroundSource, !enableBackgroundSource);
 		}
 
 		private object GetPageBackgroundBrush(string themeKey)
@@ -168,7 +177,9 @@ namespace BiliLite.Services
 
 		public void SetTheme(ElementTheme theme)
 		{
-			m_theme = theme;
+			m_theme = theme == ElementTheme.Default
+				? (ElementTheme)(App.Current.RequestedTheme + 1)
+				: theme;
 			SettingService.SetValue(SettingConstants.UI.THEME, (int)theme);
 			rootFrame.RequestedTheme = theme switch
 			{
@@ -179,32 +190,89 @@ namespace BiliLite.Services
 			InitTitleBar();
 		}
 
+		private static readonly string[] SystemAccentColorKeys =
+		{
+			"SystemAccentColor",
+			"SystemAccentColorLight1",
+			"SystemAccentColorLight2",
+			"SystemAccentColorLight3",
+			"SystemAccentColorDark1",
+			"SystemAccentColorDark2",
+			"SystemAccentColorDark3",
+		};
+
+		private static Color BlendColor(Color color, Color target, double amount)
+		{
+			return Color.FromArgb(
+				color.A,
+				(byte)Math.Round(color.R + (target.R - color.R) * amount),
+				(byte)Math.Round(color.G + (target.G - color.G) * amount),
+				(byte)Math.Round(color.B + (target.B - color.B) * amount));
+		}
+
 		public void SetColor(Color? color = null, bool isNeedRefreshTheme = true)
 		{
 			if (color.HasValue)
 			{
-				AccentThemeResource["SystemAccentColor"] = color;
+				var baseColor = color.Value;
+				AccentThemeResource["SystemAccentColor"] = baseColor;
+				AccentThemeResource["SystemAccentColorLight1"] = BlendColor(baseColor, Colors.White, 0.20);
+				AccentThemeResource["SystemAccentColorLight2"] = BlendColor(baseColor, Colors.White, 0.35);
+				AccentThemeResource["SystemAccentColorLight3"] = BlendColor(baseColor, Colors.White, 0.50);
+				AccentThemeResource["SystemAccentColorDark1"] = BlendColor(baseColor, Colors.Black, 0.15);
+				AccentThemeResource["SystemAccentColorDark2"] = BlendColor(baseColor, Colors.Black, 0.30);
+				AccentThemeResource["SystemAccentColorDark3"] = BlendColor(baseColor, Colors.Black, 0.45);
 			}
 			else
 			{
-				AccentThemeResource["SystemAccentColor"] = new UISettings().GetColorValue(UIColorType.Accent);
-				AccentThemeResource.Remove("SystemAccentColor");
+				foreach (var key in SystemAccentColorKeys)
+				{
+					AccentThemeResource.Remove(key);
+				}
 			}
 
 			if (isNeedRefreshTheme)
 				RefreshTheme();
 		}
 
+		private void SetNativeMicaEnabled(bool enabled)
+		{
+			if (rootFrame?.Content is Control rootControl)
+			{
+				BackdropMaterial.SetApplyToRootOrPageBackground(rootControl, enabled);
+			}
+		}
+
 		public void SetMicaBrushBackgroundSource(BackgroundSource backgroundSource, bool alwaysUseFallback)
 		{
-
-			// 查找PageBackgroundMicaBrush
-			if (DefaultThemeResource.TryGetValue("PageBackgroundMicaBrush", out var brush) &&
-				brush is BackdropMicaBrush micaBrush)
+			var useNativeMica = !alwaysUseFallback && backgroundSource == BackgroundSource.WallpaperBackdrop;
+			if (useNativeMica)
 			{
-				micaBrush.BackgroundSource = backgroundSource;
-				micaBrush.AlwaysUseFallback = alwaysUseFallback;
+				SetNativeMicaEnabled(true);
+				var transparentBrush = new SolidColorBrush(Colors.Transparent);
+				SetThemeResource("Light", "PageBackgroundMicaBrush", transparentBrush);
+				SetThemeResource("Dark", "PageBackgroundMicaBrush", transparentBrush);
+				RefreshTheme();
+				return;
+			}
 
+			SetNativeMicaEnabled(false);
+			SetThemeResource("Light", "PageBackgroundMicaBrush", m_lightPageBackgroundBrush);
+			SetThemeResource("Dark", "PageBackgroundMicaBrush", m_darkPageBackgroundBrush);
+
+			var updated = false;
+			foreach (var themeKey in new[] { "Light", "Dark" })
+			{
+				if (GetPageBackgroundBrush(themeKey) is BackdropMicaBrush micaBrush)
+				{
+					micaBrush.BackgroundSource = backgroundSource;
+					micaBrush.AlwaysUseFallback = alwaysUseFallback;
+					updated = true;
+				}
+			}
+
+			if (updated)
+			{
 				// 强制刷新UI以应用更改
 				RefreshTheme();
 			}
