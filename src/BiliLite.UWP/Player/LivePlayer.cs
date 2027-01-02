@@ -315,6 +315,12 @@ namespace BiliLite.Player
         {
             await m_subPlayer.SetRate(m_rate);
             await m_subPlayer.Load();
+
+            // 仅音频设置随 RealPlayInfo 带下来，对齐 VideoPlayer.Load 的统一约定
+            if (m_realPlayInfo?.AudioOnly == true)
+            {
+                await m_subPlayer.SetVideoEnable(false);
+            }
         }
 
         public async Task Buff()
@@ -386,6 +392,10 @@ namespace BiliLite.Player
         public async Task UnLoad()
         {
             UnLoadPlayerEvents(m_subPlayer);
+            if (m_subPlayer != null)
+            {
+                await m_subPlayer.Stop();
+            }
         }
 
         public async Task FullWindow()

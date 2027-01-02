@@ -384,6 +384,7 @@ namespace BiliLite.Pages
             m_player.ErrorOccurred -= Player_ErrorOccurred;
             m_player.NeedReplacePlayer -= Player_NeedReplacePlayer;
             m_playerConfig.PlayerType = e;
+            m_viewModel.RealPlayerType = e;
             m_realPlayInfo.PreferredPlayerType = e;
             m_realPlayInfo.FallbackPlayerTypes = BuildLiveFallbackChain(e);
             m_player = new LivePlayer(m_playerConfig, playerElement, m_playerController, ShakaPlayer, MpegtsPlayer);
@@ -391,6 +392,7 @@ namespace BiliLite.Pages
             m_player.SetRealPlayInfo(m_realPlayInfo);
             m_player.ErrorOccurred += Player_ErrorOccurred;
             m_player.NeedReplacePlayer += Player_NeedReplacePlayer;
+            await LoadPlayer();
         }
 
         private async void PlayerController_MediaInfosUpdated(object sender, Player.MediaInfos.MediaInfo e)
@@ -486,8 +488,6 @@ namespace BiliLite.Pages
                 //保持屏幕常亮
                 dispRequest.RequestActive();
                 SetMediaInfo();
-                // 重新下发仅音频状态：播放器页面重载后页面内状态会重置
-                _ = m_player.SetVideoEnable(!LiveSettingAudioOnly.IsOn);
             });
         }
 
@@ -556,6 +556,8 @@ namespace BiliLite.Pages
         {
             m_realPlayInfo.PlayUrls.HlsUrls = m_liveRoomViewModel.HlsUrls;
             m_realPlayInfo.PlayUrls.FlvUrls = m_liveRoomViewModel.FlvUrls;
+            m_realPlayInfo.PlayUrls.AudioHlsUrls = m_liveRoomViewModel.AudioHlsUrls;
+            m_realPlayInfo.PlayUrls.AudioFlvUrls = m_liveRoomViewModel.AudioFlvUrls;
             basePlayUrls = m_liveRoomViewModel.HlsUrls ?? m_liveRoomViewModel.FlvUrls;
 
             BottomBtnLine.IsEnabled = basePlayUrls.Count > 1;
@@ -651,7 +653,7 @@ namespace BiliLite.Pages
             // 低延迟模式
             LowDelayMode.IsOn = SettingService.GetValue<bool>(SettingConstants.Live.LOW_DELAY_MODE, SettingConstants.Live.DEFAULT_LOW_DELAY_MODE);
 
-            // 仅播放音频（直播为复用流，仅隐藏画面）
+            // 仅播放音频（由 LivePlayer / 子播放器根据 RealPlayInfo 决定切纯音频流或隐藏画面）
             LiveSettingAudioOnly.IsOn = SettingService.GetValue<bool>(
                 SettingConstants.Live.LIVE_AUDIO_ONLY, SettingConstants.Live.DEFAULT_LIVE_AUDIO_ONLY);
             m_realPlayInfo.AudioOnly = LiveSettingAudioOnly.IsOn;
