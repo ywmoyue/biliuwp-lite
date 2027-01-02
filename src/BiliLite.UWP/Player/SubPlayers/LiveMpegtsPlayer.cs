@@ -97,7 +97,8 @@ public class LiveMpegtsPlayer : ISubPlayer, ISubWebPlayer
         m_usingAudioOnlyStream = useAudioOnly;
         m_url = url;
 
-        await m_playerControl.LoadLiveUrl(m_url, defaultPlayerMode.ToString());
+        // Mpegts 仅支持 FLV，固定传 Flv 确保 contentType 为 video/x-flv
+        await m_playerControl.LoadLiveUrl(m_url, LivePlayerMode.Flv.ToString());
         await SetRate(m_rate);
     }
 

@@ -202,7 +202,7 @@ namespace BiliLite.Player
             var hlsUrls = useAudioOnly ? urls.AudioHlsUrls : urls.HlsUrls;
             var flvUrls = useAudioOnly ? urls.AudioFlvUrls : urls.FlvUrls;
 
-            var defaultPlayerMode = m_playerConfig.PlayMode;
+            var defaultPlayerMode = useAudioOnly ? LivePlayerMode.Flv : m_playerConfig.PlayMode;
             var selectRouteLine = m_playerConfig.SelectedRouteLine;
             var url = "";
             var manualUrl = m_realPlayInfo.ManualPlayUrl;

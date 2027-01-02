@@ -392,6 +392,10 @@ namespace BiliLite.Player
         public async Task UnLoad()
         {
             UnLoadPlayerEvents(m_subPlayer);
+            if (m_subPlayer != null)
+            {
+                await m_subPlayer.Stop();
+            }
         }
 
         public async Task FullWindow()

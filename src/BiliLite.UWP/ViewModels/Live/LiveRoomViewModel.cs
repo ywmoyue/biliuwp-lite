@@ -742,7 +742,9 @@ namespace BiliLite.ViewModels.Live
                         var audioData = await audioResults.GetJson<ApiDataModel<LiveRoomPlayUrlModel>>();
                         if (audioData.success && audioData.data != null)
                         {
-                            AudioHlsUrls = GetHlsPlayUrls(audioData.data, isAudioOnly: true);
+                            // B站 CDN 的 only_audio=1（ptype=1）仅对 http_stream(FLV) 生效，
+                            // http_hls(fMP4/TS) 仍返回完整视频流，因此仅保留纯音频 FLV 地址。
+                            AudioHlsUrls = null;
                             AudioFlvUrls = GetFlvPlayUrls(audioData.data, isAudioOnly: true);
                         }
                     }

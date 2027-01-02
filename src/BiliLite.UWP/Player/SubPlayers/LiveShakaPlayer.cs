@@ -63,6 +63,19 @@ namespace BiliLite.Player.SubPlayers
         public override async Task Load()
         {
             var urls = m_realPlayInfo.PlayUrls;
+            var hasAudioFlv = urls?.AudioFlvUrls != null && urls.AudioFlvUrls.Count > 0;
+            var autoFallback = SettingService.GetValue(
+                SettingConstants.Player.AUTO_FALLBACK,
+                SettingConstants.Player.DEFAULT_AUTO_FALLBACK);
+
+            // B站 CDN 的纯音频流（only_audio=1）仅在 FLV 上生效；
+            // ShakaPlayer 不支持 FLV，开启自动回落时切换给支持 FLV 的播放器。
+            if (m_realPlayInfo.AudioOnly && hasAudioFlv && autoFallback)
+            {
+                EmitError(PlayerError.PlayerErrorCode.NeedUseOtherPlayerError, "纯音频模式需要切换至支持 FLV 的播放器", PlayerError.RetryStrategy.Normal);
+                return;
+            }
+
             var useAudioOnly = m_realPlayInfo.AudioOnly && urls?.AudioHlsUrls != null && urls.AudioHlsUrls.Count > 0;
             var targetUrls = useAudioOnly ? urls.AudioHlsUrls : urls?.HlsUrls;
 
@@ -97,7 +110,8 @@ namespace BiliLite.Player.SubPlayers
             m_usingAudioOnlyStream = useAudioOnly;
             m_url = url;
 
-            await m_ShakaPlayerControl.LoadLiveUrl(m_url, defaultPlayerMode.ToString());
+            // ShakaPlayer 仅支持 HLS，固定传 Hls 确保 contentType 为 application/vnd.apple.mpegurl
+            await m_ShakaPlayerControl.LoadLiveUrl(m_url, LivePlayerMode.Hls.ToString());
             await SetRate(m_rate);
         }
 
@@ -160,11 +174,22 @@ namespace BiliLite.Player.SubPlayers
                 m_realPlayInfo.AudioOnly = audioOnly;
             }
 
-            var hasAudioStream = m_realPlayInfo?.PlayUrls?.AudioHlsUrls != null && m_realPlayInfo.PlayUrls.AudioHlsUrls.Count > 0;
+            var hasAudioStream = (m_realPlayInfo?.PlayUrls?.AudioHlsUrls != null && m_realPlayInfo.PlayUrls.AudioHlsUrls.Count > 0)
+                || (m_realPlayInfo?.PlayUrls?.AudioFlvUrls != null && m_realPlayInfo.PlayUrls.AudioFlvUrls.Count > 0);
+            var autoFallback = SettingService.GetValue(
+                SettingConstants.Player.AUTO_FALLBACK,
+                SettingConstants.Player.DEFAULT_AUTO_FALLBACK);
+            var needSwitchPlayer = audioOnly
+                && m_realPlayInfo?.PlayUrls?.AudioFlvUrls?.Count > 0
+                && autoFallback;
             var targetUseAudioStream = audioOnly && hasAudioStream;
-            if (targetUseAudioStream != m_usingAudioOnlyStream)
+            if (needSwitchPlayer || targetUseAudioStream != m_usingAudioOnlyStream)
             {
                 await Load();
+                if (needSwitchPlayer)
+                {
+                    return;
+                }
             }
 
             await m_ShakaPlayerControl.SetAudioOnly(audioOnly);

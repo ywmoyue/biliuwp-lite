@@ -384,6 +384,7 @@ namespace BiliLite.Pages
             m_player.ErrorOccurred -= Player_ErrorOccurred;
             m_player.NeedReplacePlayer -= Player_NeedReplacePlayer;
             m_playerConfig.PlayerType = e;
+            m_viewModel.RealPlayerType = e;
             m_realPlayInfo.PreferredPlayerType = e;
             m_realPlayInfo.FallbackPlayerTypes = BuildLiveFallbackChain(e);
             m_player = new LivePlayer(m_playerConfig, playerElement, m_playerController, ShakaPlayer, MpegtsPlayer);
@@ -391,6 +392,7 @@ namespace BiliLite.Pages
             m_player.SetRealPlayInfo(m_realPlayInfo);
             m_player.ErrorOccurred += Player_ErrorOccurred;
             m_player.NeedReplacePlayer += Player_NeedReplacePlayer;
+            await LoadPlayer();
         }
 
         private async void PlayerController_MediaInfosUpdated(object sender, Player.MediaInfos.MediaInfo e)
